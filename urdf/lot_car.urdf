@@ -1,0 +1,132 @@
+<?xml version="1.0"?>
+<!--
+  시뮬레이터 예제 차 — 두 바퀴 차동 구동 + 뒤 받침 바퀴 + 위 라이다. 상자·원기둥·구만 써서 메시 파일이 필요 없다.
+  단위 m, Z 위, X 앞(ROS base_link 규약). 크기는 작은 교육용 로봇 차 정도(길이 20 cm).
+  구동 바퀴는 <ros2_control>(velocity 명령), 라이다는 <gazebo><sensor> 로 — LotCAD 다리가 이 정의를 그대로 읽는다.
+-->
+<robot name="lot_car">
+
+  <material name="blue"><color rgba="0.20 0.45 0.85 1"/></material>
+  <material name="tire"><color rgba="0.12 0.12 0.12 1"/></material>
+  <material name="grey"><color rgba="0.60 0.60 0.60 1"/></material>
+  <material name="dark"><color rgba="0.15 0.15 0.18 1"/></material>
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0.055"/>
+      <geometry><box size="0.20 0.13 0.05"/></geometry>
+      <material name="blue"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.055"/>
+      <geometry><box size="0.20 0.13 0.05"/></geometry>
+    </collision>
+  </link>
+  <!-- 차체 질량 — 루트 링크에 관성을 두면 KDL(robot_state_publisher)이 경고하므로 고정 링크로 -->
+  <link name="chassis_inertia">
+    <inertial>
+      <origin xyz="0 0 0.055"/>
+      <mass value="0.8"/>
+      <inertia ixx="0.00129" ixy="0" ixz="0" iyy="0.00283" iyz="0" izz="0.00379"/>
+    </inertial>
+  </link>
+  <joint name="chassis_inertia_joint" type="fixed">
+    <parent link="base_link"/><child link="chassis_inertia"/>
+  </joint>
+
+  <link name="left_wheel">
+    <visual>
+      <origin rpy="1.5708 0 0"/>
+      <geometry><cylinder radius="0.033" length="0.024"/></geometry>
+      <material name="tire"/>
+    </visual>
+    <collision>
+      <origin rpy="1.5708 0 0"/>
+      <geometry><cylinder radius="0.033" length="0.024"/></geometry>
+    </collision>
+    <inertial>
+      <mass value="0.03"/>
+      <inertia ixx="0.0000096" ixy="0" ixz="0" iyy="0.0000096" iyz="0" izz="0.0000163"/>
+    </inertial>
+  </link>
+  <joint name="left_wheel_joint" type="continuous">
+    <parent link="base_link"/><child link="left_wheel"/>
+    <origin xyz="0.04 0.080 0.033"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="1.0" velocity="30.0"/>
+  </joint>
+
+  <link name="right_wheel">
+    <visual>
+      <origin rpy="1.5708 0 0"/>
+      <geometry><cylinder radius="0.033" length="0.024"/></geometry>
+      <material name="tire"/>
+    </visual>
+    <collision>
+      <origin rpy="1.5708 0 0"/>
+      <geometry><cylinder radius="0.033" length="0.024"/></geometry>
+    </collision>
+    <inertial>
+      <mass value="0.03"/>
+      <inertia ixx="0.0000096" ixy="0" ixz="0" iyy="0.0000096" iyz="0" izz="0.0000163"/>
+    </inertial>
+  </link>
+  <joint name="right_wheel_joint" type="continuous">
+    <parent link="base_link"/><child link="right_wheel"/>
+    <origin xyz="0.04 -0.080 0.033"/>
+    <axis xyz="0 1 0"/>
+    <limit effort="1.0" velocity="30.0"/>
+  </joint>
+
+  <link name="caster">
+    <visual>
+      <geometry><sphere radius="0.015"/></geometry>
+      <material name="grey"/>
+    </visual>
+    <collision>
+      <geometry><sphere radius="0.015"/></geometry>
+    </collision>
+  </link>
+  <joint name="caster_joint" type="fixed">
+    <parent link="base_link"/><child link="caster"/>
+    <origin xyz="-0.07 0 0.015"/>
+  </joint>
+
+  <link name="laser">
+    <visual>
+      <geometry><cylinder radius="0.025" length="0.03"/></geometry>
+      <material name="dark"/>
+    </visual>
+  </link>
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_link"/><child link="laser"/>
+    <origin xyz="0.04 0 0.095"/>
+  </joint>
+
+  <ros2_control name="lot_car" type="system">
+    <hardware>
+      <plugin>mock_components/GenericSystem</plugin>
+    </hardware>
+    <joint name="left_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="right_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+
+  <!-- 360° 라이다 → sensor_msgs/LaserScan 토픽 /scan -->
+  <gazebo reference="laser">
+    <sensor name="lidar" type="gpu_lidar">
+      <update_rate>10</update_rate>
+      <topic>scan</topic>
+      <lidar>
+        <scan><horizontal><samples>360</samples><min_angle>-3.14159</min_angle><max_angle>3.14159</max_angle></horizontal></scan>
+        <range><min>0.05</min><max>8.0</max></range>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+</robot>

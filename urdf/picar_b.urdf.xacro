@@ -1,0 +1,273 @@
+<?xml version="1.0"?>
+<!--
+  Adeept PiCar-B (Mars Rover) — 앞바퀴 서보 조향(Ackermann) + 뒷바퀴 DC 모터 구동 + 머리(좌우·위아래 서보)의 초음파·카메라.
+
+  이 파일 하나를 실제 로봇(robot_state_publisher)·Gazebo·LotCAD(다리)가 같이 쓴다:
+    - 형상은 <visual>·<collision>·<inertial> (표준 URDF)
+    - 구동·조향 관절은 <ros2_control> — velocity 명령 = 구동 바퀴, position 명령 + 그 아래 바퀴 = 조향
+    - 센서는 <gazebo reference><sensor> — 다리는 같은 정의로 LotCAD 안에서 광선을 쏜다
+  펼치기: xacro picar_b.urdf.xacro > picar_b.urdf   (run.sh 는 .xacro 를 알아서 펼친다)
+
+  단위 m·rad, Z 위, X 앞. base_link = 뒷바퀴 축 가운데 바닥(Ackermann 계산의 기준점).
+  ※ 치수·질량은 공개 자료가 없어 추정값이다 — 실물을 재서 아래 속성만 고치면 된다.
+     조향 한계 ±0.52 rad(≈30°)도 추정(Adeept 코드: PCA9685 2번 채널 150·300·450 = 오른쪽·가운데·왼쪽).
+-->
+<robot name="picar_b" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ── 치수 (추정 — 실측해서 고칠 것) ── -->
+  <xacro:property name="wheel_radius"   value="0.0325"/>
+  <xacro:property name="wheel_width"    value="0.026"/>
+  <xacro:property name="wheelbase"      value="0.140"/>  <!-- 뒷축 ↔ 앞 조향축 -->
+  <xacro:property name="track"          value="0.130"/>  <!-- 왼쪽 ↔ 오른쪽 바퀴 가운데 -->
+  <xacro:property name="steer_limit"    value="0.52"/>
+  <xacro:property name="steer_speed"    value="6.0"/>    <!-- 조향 서보 rad/s -->
+  <xacro:property name="chassis_len"    value="0.210"/>
+  <xacro:property name="chassis_wid"    value="0.096"/>
+  <xacro:property name="chassis_hgt"    value="0.030"/>
+  <xacro:property name="chassis_z"      value="0.0405"/> <!-- 차체 상자 가운데 높이 -->
+  <xacro:property name="head_x"         value="0.165"/>  <!-- 머리 좌우 서보 축 (pi 는 xacro 가 이미 안다) -->
+
+  <!-- ── 색 ── -->
+  <material name="chassis"><color rgba="0.85 0.20 0.15 1"/></material>
+  <material name="deck"><color rgba="0.20 0.55 0.30 1"/></material>
+  <material name="tire"><color rgba="0.10 0.10 0.10 1"/></material>
+  <material name="metal"><color rgba="0.70 0.70 0.72 1"/></material>
+  <material name="servo"><color rgba="0.15 0.25 0.65 1"/></material>
+  <material name="sensor"><color rgba="0.85 0.85 0.85 1"/></material>
+
+  <!-- ── 관성 매크로 (표준 공식) ── -->
+  <xacro:macro name="box_inertial" params="m x y z *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0" iyy="${m*(x*x+z*z)/12}" iyz="0" izz="${m*(x*x+y*y)/12}"/>
+    </inertial>
+  </xacro:macro>
+  <xacro:macro name="cylinder_inertial" params="m r h *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(3*r*r+h*h)/12}" ixy="0" ixz="0" iyy="${m*(3*r*r+h*h)/12}" iyz="0" izz="${m*r*r/2}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- ── 바퀴 링크 (원기둥 축 = 바퀴 축 Y) ── -->
+  <xacro:macro name="wheel_link" params="name">
+    <link name="${name}">
+      <visual>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        <material name="tire"/>
+      </visual>
+      <collision>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+      </collision>
+      <xacro:cylinder_inertial m="0.03" r="${wheel_radius}" h="${wheel_width}">
+        <origin rpy="${pi/2} 0 0"/>
+      </xacro:cylinder_inertial>
+    </link>
+  </xacro:macro>
+
+  <!-- 뒷바퀴 — 차체에 바로, DC 모터가 돌린다 -->
+  <xacro:macro name="rear_wheel" params="side y">
+    <xacro:wheel_link name="rear_${side}_wheel"/>
+    <joint name="rear_${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/><child link="rear_${side}_wheel"/>
+      <origin xyz="0 ${y} ${wheel_radius}"/>
+      <axis xyz="0 1 0"/>
+      <limit effort="1.0" velocity="30.0"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- 앞바퀴 — 조향 너클(Z 둘레, 서보) 아래 굴러가기만 한다 -->
+  <xacro:macro name="front_wheel" params="side y">
+    <link name="front_${side}_knuckle">
+      <visual>
+        <geometry><cylinder radius="0.006" length="0.022"/></geometry>
+        <material name="metal"/>
+      </visual>
+      <xacro:cylinder_inertial m="0.01" r="0.006" h="0.022"><origin/></xacro:cylinder_inertial>
+    </link>
+    <joint name="front_${side}_steer_joint" type="revolute">
+      <parent link="base_link"/><child link="front_${side}_knuckle"/>
+      <origin xyz="${wheelbase} ${y} ${wheel_radius}"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${-steer_limit}" upper="${steer_limit}" effort="1.0" velocity="${steer_speed}"/>
+    </joint>
+    <xacro:wheel_link name="front_${side}_wheel"/>
+    <joint name="front_${side}_wheel_joint" type="continuous">
+      <parent link="front_${side}_knuckle"/><child link="front_${side}_wheel"/>
+      <axis xyz="0 1 0"/>
+      <limit effort="0" velocity="30.0"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- ── 차체 ── -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="${wheelbase/2} 0 ${chassis_z}"/>
+      <geometry><box size="${chassis_len} ${chassis_wid} ${chassis_hgt}"/></geometry>
+      <material name="chassis"/>
+    </visual>
+    <!-- 위판: 배터리(18650 ×2)·라즈베리 파이·Robot HAT -->
+    <visual>
+      <origin xyz="0.050 0 ${chassis_z + chassis_hgt/2 + 0.0175}"/>
+      <geometry><box size="0.120 0.090 0.035"/></geometry>
+      <material name="deck"/>
+    </visual>
+    <collision>
+      <origin xyz="${wheelbase/2} 0 ${chassis_z + 0.016}"/>
+      <geometry><box size="${chassis_len} ${chassis_wid} ${chassis_hgt + 0.035}"/></geometry>
+    </collision>
+  </link>
+  <!-- 차체 질량 — 루트 링크에 관성을 두면 KDL(robot_state_publisher)이 경고하므로 고정 링크로 -->
+  <link name="chassis_inertia">
+    <xacro:box_inertial m="0.60" x="${chassis_len}" y="${chassis_wid}" z="${chassis_hgt + 0.035}">
+      <origin xyz="${wheelbase/2} 0 ${chassis_z + 0.016}"/>
+    </xacro:box_inertial>
+  </link>
+  <joint name="chassis_inertia_joint" type="fixed">
+    <parent link="base_link"/><child link="chassis_inertia"/>
+  </joint>
+
+  <xacro:rear_wheel  side="left"  y="${track/2}"/>
+  <xacro:rear_wheel  side="right" y="${-track/2}"/>
+  <xacro:front_wheel side="left"  y="${track/2}"/>
+  <xacro:front_wheel side="right" y="${-track/2}"/>
+
+  <!-- ── 머리: 좌우 서보(1번 채널) → 위아래 서보(0번 채널) → 초음파·카메라 ── -->
+  <link name="head_pan_link">
+    <visual>
+      <origin xyz="0 0 0.020"/>
+      <geometry><box size="0.024 0.032 0.040"/></geometry>
+      <material name="servo"/>
+    </visual>
+    <xacro:box_inertial m="0.02" x="0.024" y="0.032" z="0.040"><origin xyz="0 0 0.020"/></xacro:box_inertial>
+  </link>
+  <joint name="head_pan_joint" type="revolute">
+    <parent link="base_link"/><child link="head_pan_link"/>
+    <origin xyz="${head_x} 0 ${chassis_z + chassis_hgt/2}"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${-pi/2}" upper="${pi/2}" effort="1.0" velocity="5.0"/>
+  </joint>
+
+  <link name="head_link">
+    <visual>
+      <origin xyz="0.008 0 0"/>
+      <geometry><box size="0.016 0.060 0.030"/></geometry>
+      <material name="servo"/>
+    </visual>
+    <!-- 초음파 눈 두 개 -->
+    <visual>
+      <origin xyz="0.020 0.013 0" rpy="0 ${pi/2} 0"/>
+      <geometry><cylinder radius="0.008" length="0.010"/></geometry>
+      <material name="sensor"/>
+    </visual>
+    <visual>
+      <origin xyz="0.020 -0.013 0" rpy="0 ${pi/2} 0"/>
+      <geometry><cylinder radius="0.008" length="0.010"/></geometry>
+      <material name="sensor"/>
+    </visual>
+    <collision>
+      <origin xyz="0.010 0 0"/>
+      <geometry><box size="0.025 0.060 0.030"/></geometry>
+    </collision>
+    <xacro:box_inertial m="0.03" x="0.025" y="0.060" z="0.030"><origin xyz="0.010 0 0"/></xacro:box_inertial>
+  </link>
+  <joint name="head_tilt_joint" type="revolute">
+    <parent link="head_pan_link"/><child link="head_link"/>
+    <origin xyz="0 0 0.050"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-0.6" upper="0.9" effort="1.0" velocity="5.0"/>
+  </joint>
+
+  <link name="ultrasonic_link"/>
+  <joint name="ultrasonic_joint" type="fixed">
+    <parent link="head_link"/><child link="ultrasonic_link"/>
+    <origin xyz="0.025 0 0"/>
+  </joint>
+
+  <link name="camera_link">
+    <visual>
+      <origin xyz="0.004 0 0"/>
+      <geometry><box size="0.008 0.025 0.025"/></geometry>
+      <material name="tire"/>
+    </visual>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="head_link"/><child link="camera_link"/>
+    <origin xyz="0.016 0 0.022"/>
+  </joint>
+  <!-- 영상 좌표계(Z 앞, X 오른쪽, Y 아래 — REP 103) -->
+  <link name="camera_optical_frame"/>
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/><child link="camera_optical_frame"/>
+    <origin rpy="${-pi/2} 0 ${-pi/2}"/>
+  </joint>
+
+  <!-- ── 제어 관절 ──
+       실제 PiCar-B 하드웨어 드라이버가 생기기 전까지는 mock. LotCAD 다리는 hardware 는 보지 않고
+       관절의 command_interface 로 구동(velocity)·조향(position + 그 아래 바퀴)을 가린다. -->
+  <ros2_control name="picar_b" type="system">
+    <hardware>
+      <plugin>mock_components/GenericSystem</plugin>
+    </hardware>
+    <joint name="rear_left_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="rear_right_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/><state_interface name="velocity"/>
+    </joint>
+    <joint name="front_left_steer_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+    </joint>
+    <joint name="front_right_steer_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+    </joint>
+    <joint name="head_pan_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+    </joint>
+    <joint name="head_tilt_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+    </joint>
+  </ros2_control>
+
+  <!-- ── 센서 ── -->
+  <!-- 초음파 HC-SR04: 2 cm ~ 4 m, 퍼짐 약 15° → sensor_msgs/Range 토픽 /ultrasonic -->
+  <gazebo reference="ultrasonic_link">
+    <sensor name="ultrasonic" type="ray">
+      <update_rate>10</update_rate>
+      <ray>
+        <scan><horizontal><samples>5</samples><min_angle>-0.13</min_angle><max_angle>0.13</max_angle></horizontal></scan>
+        <range><min>0.02</min><max>4.0</max><resolution>0.003</resolution></range>
+      </ray>
+      <plugin name="ultrasonic_plugin" filename="libgazebo_ros_ray_sensor.so">
+        <ros><remapping>~/out:=ultrasonic</remapping></ros>
+        <output_type>sensor_msgs/Range</output_type>
+        <radiation_type>ultrasound</radiation_type>
+        <frame_name>ultrasonic_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- 카메라 (LotCAD 다리는 아직 영상을 내지 않는다) -->
+  <gazebo reference="camera_link">
+    <sensor name="camera" type="camera">
+      <update_rate>30</update_rate>
+      <topic>camera/image_raw</topic>
+      <camera>
+        <horizontal_fov>1.085</horizontal_fov>
+        <image><width>640</width><height>480</height></image>
+        <clip><near>0.02</near><far>10</far></clip>
+      </camera>
+    </sensor>
+  </gazebo>
+
+</robot>

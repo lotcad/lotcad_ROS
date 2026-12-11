@@ -15,15 +15,39 @@ ROS 2 로봇을 LotCAD 화면에 띄워 **시뮬레이터**(Gazebo 자리)나 **
 
 | 모드 | LotCAD 역할 | 흐름 |
 |------|-------------|------|
-| `sim` (기본) | 시뮬레이터 — 실제 로봇 없이 | `/cmd_vel` → 다리가 차동 구동 계산 → LotCAD 의 차가 움직임. LotCAD 장애물은 가상 라이다(`/scan`)로 보이고, 앞뒤가 막히면 그쪽으로 못 간다. `/odom`·`/joint_states`·TF `odom → base_link` 를 낸다 |
+| `sim` (기본) | 시뮬레이터 — 실제 로봇 없이 | `/cmd_vel` → 다리가 차동 구동 또는 Ackermann 조향 계산 → LotCAD 의 차가 움직임. LotCAD 장애물은 URDF 의 센서(라이다·초음파)로 보이고, 앞뒤가 막히면 그쪽으로 못 간다. `/odom`·`/joint_states`·TF `odom → base_link` 를 낸다 |
 | `view` | 보기(디지털 트윈) — 실제 로봇이 움직이면 같이 | `/robot_description` → 로봇 싣기 · `/joint_states` → 관절 · TF `fixed_frame → base_frame` → 로봇 자리 |
+
+## 로봇 정의 = URDF 하나
+
+실제 로봇(robot_state_publisher)·Gazebo·LotCAD 가 **같은 URDF** 를 쓴다. 다리는 표준 태그에서 필요한 것을 읽는다 —
+바퀴 반지름·간격 같은 매개변수를 따로 넣지 않는다. `.xacro` 는 `run.sh`·다리가 펼친다.
+
+| 무엇 | URDF 에서 |
+|------|-----------|
+| 바퀴 | `continuous` 관절(축 Y) + 원기둥 모양 링크 — 반지름·자리 |
+| 구동 바퀴 | `<ros2_control>` 에서 `velocity` 명령 관절 (블록이 없으면 조향 밑이 아닌 바퀴 전부) |
+| 조향 | `<ros2_control>` 에서 `position` 명령 + 축 Z + 밑에 바퀴가 있는 `revolute` 관절 → 있으면 **Ackermann**, 없으면 **차동 구동**. 조향 한계·서보 속도 = 관절 `<limit>` |
+| 센서 | `<gazebo reference="링크"><sensor type="ray·gpu_ray·lidar·gpu_lidar">` — 광선 수·각도·거리·주기. 플러그인 `<output_type>sensor_msgs/Range</output_type>` 면 `Range`(초음파), 아니면 `LaserScan`. 토픽은 `<topic>` 또는 `<remapping>~/out:=이름</remapping>` |
+| 그 밖의 관절 | `/joint_commands`(JointState) 로 목표를 주면 관절 `velocity` 한계로 다가간다(예: 머리 서보) |
+
+엔진은 링크마다 첫 `<visual>` 과 그 안의 `<color>` 만 그리므로, 다리가 엔진에 보내기 전에 이름 붙은 색(`<material name>`)을 풀어 넣고
+둘째 이후 `<visual>` 은 고정 관절 보조 링크로 나눈다. 메시(`<mesh>`)는 아직 그리지 않는다 — 상자·원기둥·구로.
+
+### 예제 (`urdf/`)
+
+| 파일 | 로봇 |
+|------|------|
+| `lot_car.urdf` | 두 바퀴 차동 구동 + 받침 바퀴 + 360° 라이다(`/scan`) |
+| `picar_b.urdf.xacro` | Adeept PiCar-B — 앞바퀴 서보 조향(Ackermann) + 뒷바퀴 구동 + 머리(좌우·위아래) 초음파(`/ultrasonic`, Range)·카메라. **치수는 추정값** — 실물을 재서 파일 위 속성만 고치면 된다 |
+| `demo_arm.urdf` | 6축 팔 + 그리퍼 (보기 모드 예제) |
 
 ## 준비 (우분투 24.04)
 
 ROS 2 **Jazzy** 와 쓰는 패키지:
 
 ```bash
-sudo apt install ros-jazzy-ros-base ros-jazzy-robot-state-publisher ros-jazzy-tf2-ros \
+sudo apt install ros-jazzy-ros-base ros-jazzy-robot-state-publisher ros-jazzy-tf2-ros ros-jazzy-xacro \
                  ros-jazzy-teleop-twist-keyboard ros-jazzy-joint-state-publisher-gui ros-jazzy-rviz2
 ```
 
@@ -33,16 +57,19 @@ LotCAD 는 link 메시지 `robot_load`·`joints`·`robot_pose`·`scan` 을 아�
 
 ## 실행
 
-1. LotCAD 를 띄우고 명령행에 `link on` (또는 `LOTCAD_LINK=1` 로 실행).
+1. LotCAD 를 `LOTCAD_LINK=1` 로 띄운다. 이미 떠 있으면 명령행에 `link` → **Enter** → `on` → **Enter**.
+   (명령행은 Space 가 Enter 라 `link on` 을 한 줄로 칠 수 없다.)
 2. 이 폴더에서:
 
 ```bash
-./run.sh                          # 시뮬레이터: 예제 차(lot_car.urdf)
+./run.sh                               # 시뮬레이터: 예제 차(urdf/lot_car.urdf)
+./run.sh urdf/picar_b.urdf.xacro       # PiCar-B
 ros2 run teleop_twist_keyboard teleop_twist_keyboard    # 다른 터미널에서 키보드로 몰기
 
-./run.sh my_car.urdf --ros-args -p wheel_radius:=0.05 -p wheel_separation:=0.3   # 내 차
+# PiCar-B 머리 돌리기
+ros2 topic pub --once /joint_commands sensor_msgs/msg/JointState "{name: [head_pan_joint], position: [0.8]}"
 
-./run.sh view                     # 보기: 예제 팔(demo_arm.urdf) + 관절 슬라이더 창
+./run.sh view                          # 보기: 예제 팔(urdf/demo_arm.urdf) + 관절 슬라이더 창
 ./run.sh view my_robot.urdf --ros-args -p fixed_frame:=odom   # 로봇 자리까지 따라 그리기
 ```
 
@@ -63,24 +90,23 @@ python3 lotcad_ros2_bridge.py --ros-args -p mode:=view -p fixed_frame:=odom
 | `host` · `port` | `127.0.0.1` · `7700` | LotCAD link 주소 |
 | `robot_name` | URDF 이름 | 엔진의 로봇 이름(같은 이름이면 바꿔 끼움) |
 | `scale` | `1000.0` | 장면 단위 / m (mm 장면 = 1000) |
-| `rate_hz` | `30` | 엔진으로 보내는 최대 횟수 |
+| `rate_hz` | `30` | 계산·엔진으로 보내는 횟수 |
 | `base_frame` | URDF 루트 링크 | 로봇 바닥 프레임 |
-| **sim** `wheel_left` · `wheel_right` | `left_wheel_joint` · `right_wheel_joint` | 바퀴 관절 이름 |
-| **sim** `wheel_radius` · `wheel_separation` | `0.033` · `0.16` | 바퀴 반지름·간격(m) |
-| **sim** `laser_frame` | `laser` | 가상 라이다 링크(`""` = 없음) |
-| **sim** `scan_rate` · `scan_count` · `range_max` | `10` · `360` · `8.0` | 라이다 주기·광선 수·최대 거리 |
-| **sim** `stop_front` · `stop_back` | `0.12` · `0.20` | 라이다에서 앞뒤로 이 거리 안이면 그쪽으로 안 감 |
+| **sim** `cmd_vel_topic` · `joint_commands_topic` | `/cmd_vel` · `/joint_commands` | 받는 토픽 |
+| **sim** `stop_front` · `stop_back` | `0.12` · `0.20` | 센서에서 앞뒤로 이 거리(m) 안이 막히면 그쪽으로 안 감 |
 | **sim** `start_x` · `start_y` · `start_yaw` | `0` | 시작 자리 |
+| **sim** `cmd_timeout` | `0.5` | 이 시간(초) 동안 `/cmd_vel` 이 없으면 멈춤 |
 | **view** `fixed_frame` | (없음) | 이 프레임 기준으로 로봇 자리를 보냄 |
 | **view** `joint_states_topic` | `/joint_states` | 관절 토픽 |
 
-전체 목록은 `lotcad_ros2_bridge.py` 머리 주석. 엔진이 꺼졌다 켜지면 다시 붙어 로봇을 다시 싣는다(sim 은 자리도 이어서).
+엔진이 꺼졌다 켜지면 다시 붙어 로봇을 다시 싣는다(sim 은 자리도 이어서).
 
 ### 주의
 
 - **URDF 를 `-p robot_description:="$(cat …)"` 로 넘기지 말 것** — 주석의 한글·`--` 를 ROS 인자 해석기가 못 읽어
   robot_state_publisher 가 죽는다. `run.sh` 는 매개변수 파일로 넘긴다.
 - ROS 의 URDF 읽기는 움직이는 관절의 `<limit>` 에 `effort`·`velocity` 가 꼭 있어야 한다.
+- 루트 링크에 `<inertial>` 을 두면 robot_state_publisher(KDL)가 경고한다 — 예제처럼 고정 관절 링크로 뺀다.
 - link 는 지금 `127.0.0.1` 만 듣는다 — 다리는 LotCAD 와 같은 PC 에서. 로봇과 PC 사이는 ROS 2 네트워크로.
 
 ## link 메시지 (다른 언어로 다리를 만들 때)
@@ -100,6 +126,7 @@ python3 lotcad_ros2_bridge.py --ros-args -p mode:=view -p fixed_frame:=odom
 
 ## 남은 일
 
-- 화면 확인 — 차 바퀴 방향(원기둥 rpy)·라이다 높이가 벽에 맞는지.
-- `run.sh` 가 SIGKILL 로 죽으면 자식이 남는다.
-- `/clock`(use_sim_time)·Nav2·카메라.
+- 실제 LotCAD 화면 확인 — 바퀴 방향(원기둥 rpy)·PiCar-B 모양·센서 높이.
+- PiCar-B 실물 치수 재기, 라즈베리 파이 쪽 ROS 2 드라이버 노드(모터·조향 서보·초음파).
+- 엔진에서 `<mesh>`(STL) 그리기, 카메라 영상.
+- `run.sh` 가 SIGKILL 로 죽으면 자식이 남는다. `/clock`(use_sim_time)·Nav2.
