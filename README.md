@@ -11,6 +11,9 @@ ROS 2 로봇을 LotCAD 화면에 띄워 **시뮬레이터**(Gazebo 자리)나 **
 [PC]  다리 lotcad_ros2_bridge.py ──TCP 7700──▶ LotCAD
 ```
 
+**필요한 엔진**: LotCAD 엔진 커밋 `73c31d2` 이상
+(lotcad/Vulkan_CMake, `30_vulkan_LLM_Start` 브랜치 — 연결 메시지 `robot_load`·`joints`·`robot_pose`·`scan`).
+
 ## 두 가지 모드
 
 | 모드 | LotCAD 역할 | 흐름 |
