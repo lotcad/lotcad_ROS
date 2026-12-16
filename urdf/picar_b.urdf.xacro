@@ -27,19 +27,23 @@
   <xacro:property name="track"          value="0.114"/>  <!-- 왼쪽 ↔ 오른쪽 바퀴 가운데 (폭 14 cm − 바퀴 폭) -->
   <xacro:property name="steer_limit"    value="0.61"/>
   <xacro:property name="steer_speed"    value="6.0"/>    <!-- 조향 서보 rad/s -->
-  <xacro:property name="chassis_len"    value="0.220"/>
-  <xacro:property name="chassis_wid"    value="0.080"/>
-  <xacro:property name="chassis_hgt"    value="0.030"/>
-  <xacro:property name="chassis_z"      value="0.0405"/> <!-- 차체 상자 가운데 높이 -->
-  <xacro:property name="head_x"         value="0.168"/>  <!-- 머리 좌우 서보 축 (pi 는 xacro 가 이미 안다) -->
+  <xacro:property name="chassis_wid"    value="0.080"/>  <!-- 아래판 폭 (바퀴 안쪽) -->
+  <xacro:property name="rear_end"       value="-0.042"/> <!-- 뒤 끝 (뒷축 기준) -->
+  <xacro:property name="front_end"      value="0.188"/>  <!-- 범퍼 앞 끝 → 전체 길이 23 cm -->
+  <xacro:property name="steer_plate_x"  value="0.170"/>  <!-- 아래판 앞 끝 -->
+  <xacro:property name="head_x"         value="0.125"/>  <!-- 머리 좌우 서보 축 — 앞바퀴 축보다 조금 뒤 (사진) -->
+  <xacro:property name="head_plate_z"   value="0.067"/>  <!-- 머리 받침 위판 높이 -->
+  <xacro:property name="head_tilt_z"    value="0.060"/>  <!-- 받침 위판 → 위아래 서보 축 (머리 꼭대기 ≈ 15.9 cm) -->
 
-  <!-- ── 색 ── -->
-  <material name="chassis"><color rgba="0.85 0.20 0.15 1"/></material>
-  <material name="deck"><color rgba="0.20 0.55 0.30 1"/></material>
-  <material name="tire"><color rgba="0.10 0.10 0.10 1"/></material>
-  <material name="metal"><color rgba="0.70 0.70 0.72 1"/></material>
-  <material name="servo"><color rgba="0.15 0.25 0.65 1"/></material>
-  <material name="sensor"><color rgba="0.85 0.85 0.85 1"/></material>
+  <!-- ── 색 (실물: 검은 금속판, 검은 타이어, 파란 휠, 초록 기판) ── -->
+  <material name="metal_black"><color rgba="0.10 0.10 0.12 1"/></material>
+  <material name="tire"><color rgba="0.05 0.05 0.05 1"/></material>
+  <material name="rim"><color rgba="0.10 0.55 0.85 1"/></material>
+  <material name="pcb"><color rgba="0.10 0.45 0.25 1"/></material>
+  <material name="servo"><color rgba="0.15 0.15 0.18 1"/></material>
+  <material name="sensor"><color rgba="0.80 0.80 0.82 1"/></material>
+  <material name="battery"><color rgba="0.20 0.30 0.70 1"/></material>
+  <material name="screen"><color rgba="0.05 0.20 0.35 1"/></material>
 
   <!-- ── 관성 매크로 (표준 공식) ── -->
   <xacro:macro name="box_inertial" params="m x y z *origin">
@@ -64,6 +68,11 @@
         <origin rpy="${pi/2} 0 0"/>
         <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
         <material name="tire"/>
+      </visual>
+      <visual>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius*0.62}" length="${wheel_width + 0.002}"/></geometry>
+        <material name="rim"/>
       </visual>
       <collision>
         <origin rpy="${pi/2} 0 0"/>
@@ -91,7 +100,7 @@
     <link name="front_${side}_knuckle">
       <visual>
         <geometry><cylinder radius="0.006" length="0.022"/></geometry>
-        <material name="metal"/>
+        <material name="servo"/>
       </visual>
       <xacro:cylinder_inertial m="0.01" r="0.006" h="0.022"><origin/></xacro:cylinder_inertial>
     </link>
@@ -109,28 +118,78 @@
     </joint>
   </xacro:macro>
 
-  <!-- ── 차체 ── -->
+  <!-- ── 차체 (사진 기준 — 아래판 · 뒤 배터리 칸 · 세운 Pi+Robot HAT · 뒤 OLED 판 · 앞 조향 판 · 범퍼) ── -->
   <link name="base_link">
+    <!-- 아래판: 뒷바퀴 뒤에서 앞 조향부까지 -->
     <visual>
-      <origin xyz="${wheelbase/2} 0 ${chassis_z}"/>
-      <geometry><box size="${chassis_len} ${chassis_wid} ${chassis_hgt}"/></geometry>
-      <material name="chassis"/>
+      <origin xyz="${(rear_end + steer_plate_x)/2} 0 0.030"/>
+      <geometry><box size="${steer_plate_x - rear_end} ${chassis_wid} 0.003"/></geometry>
+      <material name="metal_black"/>
     </visual>
-    <!-- 위판: 배터리(18650 ×2)·라즈베리 파이·Robot HAT -->
+    <!-- 뒤 배터리 칸(18650 ×2) -->
     <visual>
-      <origin xyz="0.050 0 ${chassis_z + chassis_hgt/2 + 0.0175}"/>
-      <geometry><box size="0.120 0.090 0.035"/></geometry>
-      <material name="deck"/>
+      <origin xyz="0.020 0 0.046"/>
+      <geometry><box size="0.120 0.085 0.030"/></geometry>
+      <material name="metal_black"/>
+    </visual>
+    <visual>
+      <origin xyz="0.020 0 0.046"/>
+      <geometry><box size="0.080 0.086 0.020"/></geometry>
+      <material name="battery"/>
+    </visual>
+    <!-- 라즈베리 파이 5 + Robot HAT — 세워서 붙음 -->
+    <visual>
+      <origin xyz="0.030 0 0.093"/>
+      <geometry><box size="0.090 0.022 0.062"/></geometry>
+      <material name="pcb"/>
+    </visual>
+    <!-- 뒤 세운 판 + OLED -->
+    <visual>
+      <origin xyz="${rear_end + 0.004} 0 0.085"/>
+      <geometry><box size="0.003 0.085 0.050"/></geometry>
+      <material name="metal_black"/>
+    </visual>
+    <visual>
+      <origin xyz="${rear_end + 0.0065} 0 0.095"/>
+      <geometry><box size="0.002 0.030 0.016"/></geometry>
+      <material name="screen"/>
+    </visual>
+    <!-- 앞 조향부: 기둥 상자 + 위판(머리 받침) + 조향 서보 -->
+    <visual>
+      <origin xyz="${wheelbase - 0.005} 0 0.045"/>
+      <geometry><box size="0.040 0.050 0.040"/></geometry>
+      <material name="metal_black"/>
+    </visual>
+    <visual>
+      <origin xyz="${head_x} 0 ${head_plate_z}"/>
+      <geometry><box size="0.065 0.070 0.003"/></geometry>
+      <material name="metal_black"/>
+    </visual>
+    <visual>
+      <origin xyz="${wheelbase - 0.005} 0 0.072"/>
+      <geometry><box size="0.023 0.032 0.012"/></geometry>
+      <material name="servo"/>
+    </visual>
+    <!-- 앞 범퍼 + 빛 센서(LDR) 막대 -->
+    <visual>
+      <origin xyz="${front_end - 0.018} 0 0.028"/>
+      <geometry><box size="0.036 0.110 0.003"/></geometry>
+      <material name="metal_black"/>
+    </visual>
+    <visual>
+      <origin xyz="${front_end - 0.010} 0 0.031"/>
+      <geometry><box size="0.012 0.090 0.003"/></geometry>
+      <material name="servo"/>
     </visual>
     <collision>
-      <origin xyz="${wheelbase/2} 0 ${chassis_z + 0.016}"/>
-      <geometry><box size="${chassis_len} ${chassis_wid} ${chassis_hgt + 0.035}"/></geometry>
+      <origin xyz="${(rear_end + front_end)/2} 0 0.070"/>
+      <geometry><box size="${front_end - rear_end} ${chassis_wid} 0.080"/></geometry>
     </collision>
   </link>
   <!-- 차체 질량 — 루트 링크에 관성을 두면 KDL(robot_state_publisher)이 경고하므로 고정 링크로 -->
   <link name="chassis_inertia">
-    <xacro:box_inertial m="0.60" x="${chassis_len}" y="${chassis_wid}" z="${chassis_hgt + 0.035}">
-      <origin xyz="${wheelbase/2} 0 ${chassis_z + 0.016}"/>
+    <xacro:box_inertial m="0.60" x="${front_end - rear_end}" y="${chassis_wid}" z="0.060">
+      <origin xyz="0.050 0 0.060"/>
     </xacro:box_inertial>
   </link>
   <joint name="chassis_inertia_joint" type="fixed">
@@ -142,48 +201,66 @@
   <xacro:front_wheel side="left"  y="${track/2}"/>
   <xacro:front_wheel side="right" y="${-track/2}"/>
 
-  <!-- ── 머리: 좌우 서보(1번 채널) → 위아래 서보(2번 채널) → 초음파·카메라 ── -->
+  <!-- ── 머리: 좌우 서보(1번 채널) → U자 받침 → 위아래 서보(2번 채널) → 얼굴 판(초음파 두 눈·카메라) ── -->
   <link name="head_pan_link">
     <visual>
-      <origin xyz="0 0 0.020"/>
-      <geometry><box size="0.024 0.032 0.040"/></geometry>
-      <material name="servo"/>
+      <origin xyz="0 0 0.006"/>
+      <geometry><box size="0.030 0.040 0.012"/></geometry>
+      <material name="metal_black"/>
     </visual>
-    <xacro:box_inertial m="0.02" x="0.024" y="0.032" z="0.040"><origin xyz="0 0 0.020"/></xacro:box_inertial>
+    <!-- U자 받침 두 기둥 -->
+    <visual>
+      <origin xyz="0 0.031 ${head_tilt_z/2}"/>
+      <geometry><box size="0.022 0.003 ${head_tilt_z + 0.012}"/></geometry>
+      <material name="metal_black"/>
+    </visual>
+    <visual>
+      <origin xyz="0 -0.031 ${head_tilt_z/2}"/>
+      <geometry><box size="0.022 0.003 ${head_tilt_z + 0.012}"/></geometry>
+      <material name="metal_black"/>
+    </visual>
+    <xacro:box_inertial m="0.03" x="0.030" y="0.065" z="${head_tilt_z}"><origin xyz="0 0 ${head_tilt_z/2}"/></xacro:box_inertial>
   </link>
   <joint name="head_pan_joint" type="revolute">
     <parent link="base_link"/><child link="head_pan_link"/>
-    <origin xyz="${head_x} 0 ${chassis_z + chassis_hgt/2}"/>
+    <origin xyz="${head_x} 0 ${head_plate_z + 0.0015}"/>
     <axis xyz="0 0 1"/>
     <limit lower="${-pi/2}" upper="${pi/2}" effort="1.0" velocity="5.0"/>
   </joint>
 
   <link name="head_link">
+    <!-- 위아래 서보 -->
     <visual>
-      <origin xyz="0.008 0 0"/>
-      <geometry><box size="0.016 0.060 0.030"/></geometry>
+      <origin xyz="0 0 0.004"/>
+      <geometry><box size="0.023 0.032 0.012"/></geometry>
       <material name="servo"/>
     </visual>
-    <!-- 초음파 눈 두 개 -->
+    <!-- 얼굴 판 -->
     <visual>
-      <origin xyz="0.020 0.013 0" rpy="0 ${pi/2} 0"/>
-      <geometry><cylinder radius="0.008" length="0.010"/></geometry>
+      <origin xyz="0.018 0 -0.002"/>
+      <geometry><box size="0.003 0.060 0.050"/></geometry>
+      <material name="metal_black"/>
+    </visual>
+    <!-- 초음파 두 눈 -->
+    <visual>
+      <origin xyz="0.026 0.013 0.000" rpy="0 ${pi/2} 0"/>
+      <geometry><cylinder radius="0.008" length="0.012"/></geometry>
       <material name="sensor"/>
     </visual>
     <visual>
-      <origin xyz="0.020 -0.013 0" rpy="0 ${pi/2} 0"/>
-      <geometry><cylinder radius="0.008" length="0.010"/></geometry>
+      <origin xyz="0.026 -0.013 0.000" rpy="0 ${pi/2} 0"/>
+      <geometry><cylinder radius="0.008" length="0.012"/></geometry>
       <material name="sensor"/>
     </visual>
     <collision>
-      <origin xyz="0.010 0 0"/>
-      <geometry><box size="0.025 0.060 0.030"/></geometry>
+      <origin xyz="0.018 0 0"/>
+      <geometry><box size="0.025 0.060 0.050"/></geometry>
     </collision>
-    <xacro:box_inertial m="0.03" x="0.025" y="0.060" z="0.030"><origin xyz="0.010 0 0"/></xacro:box_inertial>
+    <xacro:box_inertial m="0.03" x="0.025" y="0.060" z="0.050"><origin xyz="0.018 0 0"/></xacro:box_inertial>
   </link>
   <joint name="head_tilt_joint" type="revolute">
     <parent link="head_pan_link"/><child link="head_link"/>
-    <origin xyz="0 0 0.050"/>
+    <origin xyz="0 0 ${head_tilt_z}"/>
     <axis xyz="0 1 0"/>
     <limit lower="-0.6" upper="0.9" effort="1.0" velocity="5.0"/>
   </joint>
@@ -191,7 +268,7 @@
   <link name="ultrasonic_link"/>
   <joint name="ultrasonic_joint" type="fixed">
     <parent link="head_link"/><child link="ultrasonic_link"/>
-    <origin xyz="0.025 0 0"/>
+    <origin xyz="0.032 0 0"/>
   </joint>
 
   <link name="camera_link">
@@ -203,7 +280,7 @@
   </link>
   <joint name="camera_joint" type="fixed">
     <parent link="head_link"/><child link="camera_link"/>
-    <origin xyz="0.016 0 0.022"/>
+    <origin xyz="0.0195 0 -0.018"/>
   </joint>
   <!-- 영상 좌표계(Z 앞, X 오른쪽, Y 아래 — REP 103) -->
   <link name="camera_optical_frame"/>
