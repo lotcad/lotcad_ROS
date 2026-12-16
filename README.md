@@ -14,6 +14,18 @@ ROS 2 로봇을 LotCAD 화면에 띄워 **시뮬레이터**(Gazebo 자리)나 **
 **필요한 엔진**: LotCAD 엔진 커밋 `73c31d2` 이상
 (lotcad/Vulkan_CMake, `30_vulkan_LLM_Start` 브랜치 — 연결 메시지 `robot_load`·`joints`·`robot_pose`·`scan`).
 
+## 파일
+
+| 파일 | 하는 일 |
+|------|---------|
+| `lotcad_ros2_bridge.py` | 실행하는 파일 — 쓰는 법·매개변수 주석, `--urdf` 읽고 노드 띄우기 |
+| `lotcad_bridge/node.py` | ROS 2 노드 — sim·view 모드, 토픽, 주행 계산, 센서 |
+| `lotcad_bridge/urdf_model.py` | URDF 읽기 — 관절·센서·주행 장치(바퀴·구동·조향) 가려내기, 엔진용 URDF 다듬기 (ROS 모름) |
+| `lotcad_bridge/engine_link.py` | LotCAD 연결 — TCP·JSON 줄, 답 기다리기, 다시 붙기 (ROS 모름) |
+| `lotcad_bridge/geom.py` | 쿼터니언 계산 |
+| `run.sh` | robot_state_publisher + 다리 한 번에 |
+| `urdf/` · `gazebo/` | 예제 로봇 · Gazebo 비교용 |
+
 ## 두 가지 모드
 
 | 모드 | LotCAD 역할 | 흐름 |
