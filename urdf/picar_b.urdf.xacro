@@ -15,6 +15,10 @@
 -->
 <robot name="picar_b" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
+  <!-- hardware: mock(기본 — LotCAD 다리·robot_state_publisher) | gazebo(Gazebo Harmonic + gz_ros2_control) -->
+  <xacro:arg name="hardware" default="mock"/>
+  <xacro:arg name="controllers" default=""/>  <!-- gazebo 일 때 컨트롤러 yaml 절대 경로 -->
+
   <!-- ── 치수 (전체 23 × 14 cm 실측에 맞춤, 나머지는 추정) ── -->
   <xacro:property name="wheel_radius"   value="0.0325"/>
   <xacro:property name="wheel_width"    value="0.026"/>
@@ -212,7 +216,12 @@
        관절의 command_interface 로 구동(velocity)·조향(position + 그 아래 바퀴)을 가린다. -->
   <ros2_control name="picar_b" type="system">
     <hardware>
-      <plugin>mock_components/GenericSystem</plugin>
+      <xacro:if value="${'$(arg hardware)' == 'gazebo'}">
+        <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+      </xacro:if>
+      <xacro:unless value="${'$(arg hardware)' == 'gazebo'}">
+        <plugin>mock_components/GenericSystem</plugin>
+      </xacro:unless>
     </hardware>
     <joint name="rear_left_wheel_joint">
       <command_interface name="velocity"/>
@@ -241,14 +250,21 @@
   </ros2_control>
 
   <!-- ── 센서 ── -->
-  <!-- 초음파 HC-SR04: 2 cm ~ 4 m, 퍼짐 약 15° → sensor_msgs/Range 토픽 /ultrasonic -->
+  <!-- 초음파 HC-SR04: 2 cm ~ 4 m, 퍼짐 약 15° → sensor_msgs/Range 토픽 /ultrasonic
+       · Gazebo Harmonic: gpu_lidar 가 gz 토픽 ultrasonic/scan 에 LaserScan 을 낸다
+         → gazebo/run_gz.sh 의 다리·gz_glue.py 가 ROS /ultrasonic(Range, 광선 최솟값)으로 바꾼다
+       · LotCAD 다리: 아래 plugin 의 remapping·output_type 을 읽어 /ultrasonic Range 를 바로 낸다
+         (plugin 은 옛 Gazebo Classic 형식이라 Harmonic 은 무시한다) -->
   <gazebo reference="ultrasonic_link">
-    <sensor name="ultrasonic" type="ray">
+    <sensor name="ultrasonic" type="gpu_lidar">
+      <topic>ultrasonic/scan</topic>
+      <gz_frame_id>ultrasonic_link</gz_frame_id>
+      <always_on>true</always_on>
       <update_rate>10</update_rate>
-      <ray>
-        <scan><horizontal><samples>5</samples><min_angle>-0.13</min_angle><max_angle>0.13</max_angle></horizontal></scan>
+      <lidar>
+        <scan><horizontal><samples>5</samples><resolution>1</resolution><min_angle>-0.13</min_angle><max_angle>0.13</max_angle></horizontal></scan>
         <range><min>0.02</min><max>4.0</max><resolution>0.003</resolution></range>
-      </ray>
+      </lidar>
       <plugin name="ultrasonic_plugin" filename="libgazebo_ros_ray_sensor.so">
         <ros><remapping>~/out:=ultrasonic</remapping></ros>
         <output_type>sensor_msgs/Range</output_type>
@@ -270,5 +286,13 @@
       </camera>
     </sensor>
   </gazebo>
+  <!-- ── Gazebo Harmonic: 관절 제어(gz_ros2_control) ── -->
+  <xacro:if value="${'$(arg hardware)' == 'gazebo'}">
+    <gazebo>
+      <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+        <parameters>$(arg controllers)</parameters>
+      </plugin>
+    </gazebo>
+  </xacro:if>
 
 </robot>

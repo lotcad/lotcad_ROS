@@ -112,6 +112,29 @@ python3 lotcad_ros2_bridge.py --ros-args -p mode:=view -p fixed_frame:=odom
 - 루트 링크에 `<inertial>` 을 두면 robot_state_publisher(KDL)가 경고한다 — 예제처럼 고정 관절 링크로 뺀다.
 - link 는 지금 `127.0.0.1` 만 듣는다 — 다리는 LotCAD 와 같은 PC 에서. 로봇과 PC 사이는 ROS 2 네트워크로.
 
+## Gazebo 와 나란히 (비교용)
+
+같은 `picar_b.urdf.xacro` 를 Gazebo Harmonic 에서도 돌린다 — `hardware:=gazebo` 를 주면 구동이
+`gz_ros2_control` + `ackermann_steering_controller` 로 바뀐다. 토픽은 LotCAD sim 모드와 같다
+(`/cmd_vel` · `/odom` · `/ultrasonic` · `/joint_commands` · `/joint_states` · TF).
+
+```bash
+sudo apt install ros-jazzy-ros-gz ros-jazzy-gz-ros2-control ros-jazzy-ros2-controllers
+./gazebo/run_gz.sh            # 화면 없이 — GUI=1 이면 가제보 창도
+ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.2}}'
+```
+
+| 파일 | 하는 일 |
+|------|---------|
+| `gazebo/run_gz.sh` | 가제보 + robot_state_publisher + ros_gz_bridge + 컨트롤러 + gz_glue 를 한 번에 |
+| `gazebo/picar_b_controllers.yaml` | 컨트롤러 설정 (치수는 URDF 와 맞출 것) |
+| `gazebo/gz_glue.py` | `/cmd_vel`→컨트롤러 reference, 라이다 5광선→`/ultrasonic`(Range, 최솟값), odom 이름 맞추기 |
+| `gazebo/compare_world.sdf` | 출발점 앞 1 m 에 상자 하나(앞면 x = 0.90 m) |
+
+차이: LotCAD 다리는 센서가 장애물을 보면 `stop_front` 앞에서 **스스로 멈추지만**, Gazebo 는 물리대로 부딪힌다.
+Gazebo 의 `/odom` 은 바퀴 회전으로 셈하므로 부딪혀 미끄러지면 실제 위치보다 커진다.
+gz 내부 통신은 `GZ_IP=127.0.0.1` 로 이 PC 안에서만 한다(방화벽·와이파이에서 멀티캐스트가 막히는 문제 피함).
+
 ## link 메시지 (다른 언어로 다리를 만들 때)
 
 값은 ROS 단위(m·rad) 그대로 보내고 엔진이 장면 단위로 바꾼다. 규약은 엔진의 `lot_ext_link.h` 머리 주석.

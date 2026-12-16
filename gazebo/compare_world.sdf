@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- LotCAD 와 비교용: 바닥 + 출발점(0,0) 앞 1.0 m 에 상자(앞면 x = 0.90 m). LotCAD 쪽도 같은 상자를 그린다. -->
+<sdf version="1.9">
+  <world name="compare">
+    <physics name="1ms" type="ignored"><max_step_size>0.001</max_step_size><real_time_factor>1.0</real_time_factor></physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>
+    <light type="directional" name="sun"><direction>-0.5 0.1 -0.9</direction></light>
+    <model name="ground">
+      <static>true</static>
+      <link name="link">
+        <collision name="c"><geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry></collision>
+        <visual name="v"><geometry><plane><normal>0 0 1</normal><size>20 20</size></plane></geometry></visual>
+      </link>
+    </model>
+    <model name="box">
+      <static>true</static>
+      <pose>1.0 0 0.1 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>0.2 0.4 0.2</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.2 0.4 0.2</size></box></geometry></visual>
+      </link>
+    </model>
+  </world>
+</sdf>
