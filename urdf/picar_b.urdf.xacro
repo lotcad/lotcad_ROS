@@ -11,7 +11,8 @@
   단위 m·rad, Z 위, X 앞. base_link = 뒷바퀴 축 가운데 바닥(Ackermann 계산의 기준점).
   ※ 공개 치수 자료가 없다. 전체 크기 길이 23 cm × 폭 14 cm(바퀴 바깥까지)는 실물 기준(사용자 실측, 대략)이고,
      나머지(바퀴 지름·축간거리·높이·질량)는 그 안에서 맞춘 추정값 — 실물을 재서 아래 속성만 고치면 된다.
-     조향 한계 ±0.52 rad(≈30°)도 추정(Adeept 코드: PCA9685 2번 채널 150·300·450 = 오른쪽·가운데·왼쪽).
+     서보(PCA9685 0x5f, Metal 판): 0번 = 앞바퀴 조향, 1번 = 머리 좌우, 2번 = 머리 위아래 — 모두 90° 가 가운데.
+     조향 한계 ±0.61 rad(35°) = Adeept 웹 조종이 쓰는 값(Server/WebServer.py moveAngle(0, ±35)).
 -->
 <robot name="picar_b" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
@@ -24,7 +25,7 @@
   <xacro:property name="wheel_width"    value="0.026"/>
   <xacro:property name="wheelbase"      value="0.145"/>  <!-- 뒷축 ↔ 앞 조향축 -->
   <xacro:property name="track"          value="0.114"/>  <!-- 왼쪽 ↔ 오른쪽 바퀴 가운데 (폭 14 cm − 바퀴 폭) -->
-  <xacro:property name="steer_limit"    value="0.52"/>
+  <xacro:property name="steer_limit"    value="0.61"/>
   <xacro:property name="steer_speed"    value="6.0"/>    <!-- 조향 서보 rad/s -->
   <xacro:property name="chassis_len"    value="0.220"/>
   <xacro:property name="chassis_wid"    value="0.080"/>
@@ -141,7 +142,7 @@
   <xacro:front_wheel side="left"  y="${track/2}"/>
   <xacro:front_wheel side="right" y="${-track/2}"/>
 
-  <!-- ── 머리: 좌우 서보(1번 채널) → 위아래 서보(0번 채널) → 초음파·카메라 ── -->
+  <!-- ── 머리: 좌우 서보(1번 채널) → 위아래 서보(2번 채널) → 초음파·카메라 ── -->
   <link name="head_pan_link">
     <visual>
       <origin xyz="0 0 0.020"/>
