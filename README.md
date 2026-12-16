@@ -42,7 +42,7 @@ ROS 2 로봇을 LotCAD 화면에 띄워 **시뮬레이터**(Gazebo 자리)나 **
 | 파일 | 로봇 |
 |------|------|
 | `lot_car.urdf` | 두 바퀴 차동 구동 + 받침 바퀴 + 360° 라이다(`/scan`) |
-| `picar_b.urdf.xacro` | Adeept PiCar-B — 앞바퀴 서보 조향(Ackermann) + 뒷바퀴 구동 + 머리(좌우·위아래) 초음파(`/ultrasonic`, Range)·카메라. **치수는 추정값** — 실물을 재서 파일 위 속성만 고치면 된다 |
+| `picar_b.urdf.xacro` | Adeept PiCar-B — 앞바퀴 서보 조향(Ackermann) + 뒷바퀴 구동 + 머리(좌우·위아래) 초음파(`/ultrasonic`, Range)·카메라. 전체 크기 23 × 14 cm 는 실물 기준, **나머지 치수는 추정값** — 실물을 재서 파일 위 속성만 고치면 된다 |
 | `demo_arm.urdf` | 6축 팔 + 그리퍼 (보기 모드 예제) |
 
 ## 준비 (우분투 24.04)
