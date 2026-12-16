@@ -9,23 +9,24 @@
   펼치기: xacro picar_b.urdf.xacro > picar_b.urdf   (run.sh 는 .xacro 를 알아서 펼친다)
 
   단위 m·rad, Z 위, X 앞. base_link = 뒷바퀴 축 가운데 바닥(Ackermann 계산의 기준점).
-  ※ 치수·질량은 공개 자료가 없어 추정값이다 — 실물을 재서 아래 속성만 고치면 된다.
+  ※ 공개 치수 자료가 없다. 전체 크기 길이 23 cm × 폭 14 cm(바퀴 바깥까지)는 실물 기준(사용자 실측, 대략)이고,
+     나머지(바퀴 지름·축간거리·높이·질량)는 그 안에서 맞춘 추정값 — 실물을 재서 아래 속성만 고치면 된다.
      조향 한계 ±0.52 rad(≈30°)도 추정(Adeept 코드: PCA9685 2번 채널 150·300·450 = 오른쪽·가운데·왼쪽).
 -->
 <robot name="picar_b" xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-  <!-- ── 치수 (추정 — 실측해서 고칠 것) ── -->
+  <!-- ── 치수 (전체 23 × 14 cm 실측에 맞춤, 나머지는 추정) ── -->
   <xacro:property name="wheel_radius"   value="0.0325"/>
   <xacro:property name="wheel_width"    value="0.026"/>
-  <xacro:property name="wheelbase"      value="0.140"/>  <!-- 뒷축 ↔ 앞 조향축 -->
-  <xacro:property name="track"          value="0.130"/>  <!-- 왼쪽 ↔ 오른쪽 바퀴 가운데 -->
+  <xacro:property name="wheelbase"      value="0.145"/>  <!-- 뒷축 ↔ 앞 조향축 -->
+  <xacro:property name="track"          value="0.114"/>  <!-- 왼쪽 ↔ 오른쪽 바퀴 가운데 (폭 14 cm − 바퀴 폭) -->
   <xacro:property name="steer_limit"    value="0.52"/>
   <xacro:property name="steer_speed"    value="6.0"/>    <!-- 조향 서보 rad/s -->
-  <xacro:property name="chassis_len"    value="0.210"/>
-  <xacro:property name="chassis_wid"    value="0.096"/>
+  <xacro:property name="chassis_len"    value="0.220"/>
+  <xacro:property name="chassis_wid"    value="0.080"/>
   <xacro:property name="chassis_hgt"    value="0.030"/>
   <xacro:property name="chassis_z"      value="0.0405"/> <!-- 차체 상자 가운데 높이 -->
-  <xacro:property name="head_x"         value="0.165"/>  <!-- 머리 좌우 서보 축 (pi 는 xacro 가 이미 안다) -->
+  <xacro:property name="head_x"         value="0.168"/>  <!-- 머리 좌우 서보 축 (pi 는 xacro 가 이미 안다) -->
 
   <!-- ── 색 ── -->
   <material name="chassis"><color rgba="0.85 0.20 0.15 1"/></material>
