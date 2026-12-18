@@ -25,6 +25,7 @@ ROS 2 로봇을 LotCAD 화면에 띄워 **시뮬레이터**(Gazebo 자리)나 **
 | `lotcad_bridge/geom.py` | 쿼터니언 계산 |
 | `run.sh` | robot_state_publisher + 다리 한 번에 |
 | `urdf/` · `gazebo/` | 예제 로봇 · Gazebo 비교용 |
+| `pi/` | 실제 PiCar-B(라즈베리 파이 5) 쪽 — ROS 2 드라이버, 손 조작, 영점 파일 |
 
 ## 두 가지 모드
 
@@ -147,6 +148,31 @@ ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.2}}'
 Gazebo 의 `/odom` 은 바퀴 회전으로 셈하므로 부딪혀 미끄러지면 실제 위치보다 커진다.
 gz 내부 통신은 `GZ_IP=127.0.0.1` 로 이 PC 안에서만 한다(방화벽·와이파이에서 멀티캐스트가 막히는 문제 피함).
 
+## 실제 PiCar-B (`pi/`)
+
+Pi 의 ROS 2 는 Docker 컨테이너 `ros`(`ros:jazzy-ros-base`, `--net=host --privileged -v ~/ros_ws:/ros_ws`) 안에서 돈다.
+드라이버는 LotCAD **sim 다리와 같은 토픽**을 받으므로, 명령 쪽은 그대로 두고 LotCAD(sim) ↔ 실물만 바꿔 끼운다.
+실물을 LotCAD 에서 보려면 PC 에서 다리를 `mode:=view` 로 띄운다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `pi/picar_driver.py` | `/cmd_vel` → 뒷바퀴 모터·앞바퀴 조향, `/joint_commands` → 머리. `/joint_states`·`/robot_description`·`/battery` 를 낸다 |
+| `pi/head.py` | 손으로 서보 하나씩 — `pan 10`, `steer -5`, `zero`, `off`, `servo90 1`(혼 다시 끼우기용) |
+| `pi/picar_calib.json` | 서보 영점(µs)·범위, 모터 채널·최대 듀티, 배터리 분압 — **Pi 쪽 파일이 원본** |
+| `pi/picar_hw.py` · `pi/pca9685.py` | 영점 기준 각도 ↔ 펄스, PCA9685(0x5f)·ADS7830(0x48) 을 `/dev/i2c-1` 로 바로 (추가 패키지 없음) |
+| `pi/deploy.sh` · `pi/start.sh` | PC → Pi 로 보내기(`--autostart` = 부팅 때 시작) · Pi 에서 컨테이너 안에 드라이버 띄우기 |
+
+```bash
+pi/deploy.sh                                   # PC: 보내기 (영점 파일은 Pi 에 없을 때만)
+ssh lot700@192.168.0.200 ros_ws/picar/start.sh                 # 조향·머리만 — 모터는 전기 안 줌
+ssh lot700@192.168.0.200 ros_ws/picar/start.sh -p drive:=true  # 모터까지 (바닥에서만)
+python3 pi/picar_driver.py --ros-args -p dry_run:=true         # PC 에서 칩 없이 시험
+```
+
+안전: 켜는 순간 서보를 움직이지 않는다(첫 명령이 와야 `servo_slew_deg_s` 로 천천히). 각도는 영점 파일 범위로 자른다(머리 케이블 보호).
+`/cmd_vel` 이 0.5 초 끊기면 모터를 끈다. 서보는 실제 각을 알려 주지 않으므로 `/joint_states` 의 머리·조향은 **명령한 값**, 바퀴는 속도 적분(추정)이다.
+모터 채널(기본 M1 = 15/14)·`full_speed_mps` 는 배터리를 넣고 실물로 확인해야 한다.
+
 ## link 메시지 (다른 언어로 다리를 만들 때)
 
 값은 ROS 단위(m·rad) 그대로 보내고 엔진이 장면 단위로 바꾼다. 규약은 엔진의 `lot_ext_link.h` 머리 주석.
@@ -165,6 +191,6 @@ gz 내부 통신은 `GZ_IP=127.0.0.1` 로 이 PC 안에서만 한다(방화벽·
 ## 남은 일
 
 - 실제 LotCAD 화면 확인 — 바퀴 방향(원기둥 rpy)·PiCar-B 모양·센서 높이.
-- PiCar-B 실물 치수 재기, 라즈베리 파이 쪽 ROS 2 드라이버 노드(모터·조향 서보·초음파).
+- PiCar-B: 서보 혼을 90° 에서 다시 끼우고 영점 다시 잡기, 모터 채널·속도 확인, 초음파(GPIO 23/24)·카메라를 드라이버에.
 - 엔진에서 `<mesh>`(STL) 그리기, 카메라 영상.
 - `run.sh` 가 SIGKILL 로 죽으면 자식이 남는다. `/clock`(use_sim_time)·Nav2.
