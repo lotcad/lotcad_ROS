@@ -119,8 +119,8 @@ class PicarDriver(Node):
     def tick(self):
         now = time.monotonic()
         dt, self.last = now - self.last, now
-        step = self.slew * dt
         for ax, t in list(self.target.items()):
+            step = self.car.c[ax].get("slew_deg_s", self.slew) * dt   # 축마다 다르게(조향은 빠르게, 머리는 천천히)
             d = t - self.cur[ax]
             if ax not in self.powered:               # 힘이 빠져 있던 축 — 지금 자리부터 다시 잡는다
                 self.car.servo(ax, self.cur[ax])
