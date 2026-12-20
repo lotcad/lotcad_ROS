@@ -13,6 +13,7 @@
     urdf      (/ros_ws/picar_b.urdf)
     calib     (이 파일 옆 picar_calib.json)
     state_file(/ros_ws/head_state.json)  head.py 와 같은 파일 — 다시 켤 때 여기서부터 천천히 간다.
+    stop_front(0.04)  /ultrasonic(Range) 가 이 거리(m) 안이면 앞으로는 안 간다. 0 = 끔. LotCAD sim 의 가상 장애물에도 선다.
 
   켜는 순간 서보를 움직이지 않는다. 처음 명령이 와야 그 쪽으로 천천히 간다.
   /cmd_vel 이 cmd_timeout_s 동안 안 오면 모터를 끈다. 끌 때 모터는 끄고 서보는 그 자리에 붙잡아 둔다(고개 떨굼 방지)."""
@@ -25,7 +26,7 @@ import rclpy.executors
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from geometry_msgs.msg import Twist
-from sensor_msgs.msg import BatteryState, JointState
+from sensor_msgs.msg import BatteryState, JointState, Range
 from std_msgs.msg import String
 
 from picar_hw import AXES, Picar, load_calib, load_state, save_state
@@ -48,6 +49,8 @@ class PicarDriver(Node):
         c = self.car.c
         self.slew = c.get("servo_slew_deg_s", 60.0)
         self.m = c["motor"]
+        self.stop_front = float(p("stop_front", 0.04))   # /ultrasonic 이 이 거리(m) 안이면 앞으로는 안 간다(0 = 끔)
+        self.range, self.range_time = None, 0.0
 
         self.cur = load_state(self.state_file)    # 마지막으로 쓴 각(도) — 여기서부터 천천히
         self.target = {}                          # 축 → 목표(도). 없으면 손대지 않음
@@ -69,6 +72,8 @@ class PicarDriver(Node):
         self.pub_bat = self.create_publisher(BatteryState, "/battery", 10)
         self.create_subscription(Twist, "/cmd_vel", self.on_cmd_vel, 10)
         self.create_subscription(JointState, "/joint_commands", self.on_joint_commands, 10)
+        # 초음파 — 지금은 LotCAD sim 다리가 내는 값(가상 장애물), 나중에 실물 초음파도 같은 토픽
+        self.create_subscription(Range, p("range_topic", "/ultrasonic"), self.on_range, 10)
         self.create_timer(0.02, self.tick)        # 50 Hz — 서보 펄스 주기와 같다
         self.create_timer(0.1, self.publish_js)
         self.create_timer(1.0, self.slow_tick)
@@ -86,6 +91,14 @@ class PicarDriver(Node):
         else:
             return                                   # 서 있고 회전도 없으면 바퀴는 그대로
         self.target["steer"] = self.car.clamp("steer", math.degrees(steer))
+
+    def on_range(self, m):
+        self.range = m.range if m.min_range <= m.range <= m.max_range else None
+        self.range_time = time.monotonic()
+
+    def blocked_front(self, now):
+        return (self.stop_front > 0 and self.range is not None and now - self.range_time < 0.5
+                and self.range < self.stop_front)
 
     def on_joint_commands(self, msg):
         now = time.monotonic()
@@ -125,6 +138,8 @@ class PicarDriver(Node):
 
         fresh = now - self.cmd_time < self.m["cmd_timeout_s"]
         v = self.v if (self.drive and fresh) else 0.0
+        if v > 0 and self.blocked_front(now):
+            v = 0.0                                  # 앞이 막힘 — 뒤로만 간다
         if v:
             self.car.motor(v / self.m["full_speed_mps"])
         else:
