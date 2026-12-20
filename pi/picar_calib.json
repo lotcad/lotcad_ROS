@@ -22,7 +22,7 @@
   },
   "steer": {
     "channel": 0,
-    "zero_us": 1377,
+    "zero_us": 1304,
     "sign": -1,
     "min_deg": -13,
     "max_deg": 13,
