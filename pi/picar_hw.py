@@ -43,7 +43,8 @@ class Picar:
         """u = -1..1 (+ = 앞). max_duty 로 한 번 더 줄인다."""
         m = self.c["motor"]
         u = max(-1.0, min(1.0, u)) * m.get("sign", 1)
-        d = abs(u) * m["max_duty"]
+        lo = m.get("min_duty", 0.0)          # 이보다 약하면 바닥에서 안 움직인다 — 0 이 아니면 lo..max_duty 로 펼친다
+        d = (lo + (m["max_duty"] - lo) * abs(u)) if abs(u) > 0.01 else 0.0
         fwd, back = (m["in1"], m["in2"]) if u >= 0 else (m["in2"], m["in1"])
         self.pca.duty(back, 0.0)
         self.pca.duty(fwd, d)

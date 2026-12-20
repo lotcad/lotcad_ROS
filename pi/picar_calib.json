@@ -36,9 +36,10 @@
     "in2": 14,
     "sign": -1,
     "max_duty": 0.7,
-    "full_speed_mps": 0.9,
+    "full_speed_mps": 1.5,
     "cmd_timeout_s": 0.5,
-    "note": "M1(15/14), sign -1 = 앞. 바닥에서 듀티 0.35 ≈ 0.45 m/s(2026-12-20 영상 눈대중) → full_speed 0.9. 듀티 0.2 는 바닥에서 못 감"
+    "note": "M1(15/14), sign -1 = 앞. 듀티 = 0.2 + 0.5·v/1.5 — 0.45 m/s → 0.35(영상), 0.3 m/s → 0.30. 0.2 아래는 바닥에서 못 감",
+    "min_duty": 0.2
   },
   "battery": {
     "ads7830_address": "0x48",
