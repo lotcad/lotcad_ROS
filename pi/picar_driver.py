@@ -51,6 +51,8 @@ class PicarDriver(Node):
 
         self.cur = load_state(self.state_file)    # 마지막으로 쓴 각(도) — 여기서부터 천천히
         self.target = {}                          # 축 → 목표(도). 없으면 손대지 않음
+        self.settled = {}                         # 축 → 마지막으로 움직였거나 명령받은 시각(힘 빼기용)
+        self.powered = set()                      # 이 드라이버가 힘을 준 축
         self.v = 0.0
         self.cmd_time = 0.0
         self.wheel = [0.0] * 4
@@ -86,21 +88,40 @@ class PicarDriver(Node):
         self.target["steer"] = self.car.clamp("steer", math.degrees(steer))
 
     def on_joint_commands(self, msg):
+        now = time.monotonic()
+        for n in msg.name:
+            ax = {"head_pan_joint": "pan", "head_tilt_joint": "tilt"}.get(n, "steer" if n in STEER else None)
+            if ax:
+                self.settled[ax] = now
         for n, q in zip(msg.name, msg.position):
             if n == "head_pan_joint":
                 self.target["pan"] = self.car.clamp("pan", math.degrees(q))
             elif n == "head_tilt_joint":             # URDF Y 축 + = 숙임, 영점 각 + = 위
                 self.target["tilt"] = self.car.clamp("tilt", -math.degrees(q))
+            elif n in STEER:                         # 조향만 직접(모터 없이) — 가운데 각으로 본다
+                self.target["steer"] = self.car.clamp("steer", math.degrees(q))
 
     # ── 하드웨어 ──
     def tick(self):
         now = time.monotonic()
         dt, self.last = now - self.last, now
         step = self.slew * dt
-        for ax, t in self.target.items():
+        for ax, t in list(self.target.items()):
             d = t - self.cur[ax]
+            if ax not in self.powered:               # 힘이 빠져 있던 축 — 지금 자리부터 다시 잡는다
+                self.car.servo(ax, self.cur[ax])
+                self.powered.add(ax)
+                self.settled[ax] = now
             if abs(d) > 1e-3:
                 self.cur[ax] = self.car.servo(ax, self.cur[ax] + max(-step, min(step, d)))
+                self.settled[ax] = now
+            else:
+                # release_after_s: 목표에 닿고 이만큼 지나면 힘을 뺀다(버티는 소리·전류 줄이기). 새 명령이 오면 다시 잡는다
+                rel = self.car.c[ax].get("release_after_s")
+                if rel is not None and now - self.settled.get(ax, now) > rel:
+                    self.car.servo_release(ax)
+                    self.powered.discard(ax)
+                    del self.target[ax]
 
         fresh = now - self.cmd_time < self.m["cmd_timeout_s"]
         v = self.v if (self.drive and fresh) else 0.0

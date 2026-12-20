@@ -9,21 +9,24 @@
     "zero_us": 1450,
     "sign": 1,
     "min_deg": -30,
-    "max_deg": 30
+    "max_deg": 30,
+    "release_after_s": 1.5
   },
   "tilt": {
     "channel": 2,
     "zero_us": 2294,
     "sign": 1,
     "min_deg": -30,
-    "max_deg": 10
+    "max_deg": 10,
+    "release_after_s": 1.5
   },
   "steer": {
     "channel": 0,
     "zero_us": 1450,
     "sign": 1,
     "min_deg": -30,
-    "max_deg": 30
+    "max_deg": 30,
+    "release_after_s": 1.5
   },
   "motor": {
     "in1": 15,
