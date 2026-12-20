@@ -1,12 +1,42 @@
 {
-  "comment": "PiCar-B Metal 영점·한계. 각도는 영점(정면·직진) 기준 도, + = 왼쪽/위. 주말 혼 재조립 후 zero_us 를 다시 잡는다.",
+  "comment": "PiCar-B Metal 영점·한계. 각도는 영점(정면·직진) 기준 도, + = 왼쪽/위. 2026-12-20: 좌우 혼 90° 재조립(1450), 조향 1450·기구 끝 약 ±25~30°, 위아래는 예전 혼 그대로(2294 = 정면, 위로 여유 10°), 모터 M1 확인(배터리).",
   "pca9685_address": "0x5f",
   "i2c_bus": 1,
   "us_per_deg": 10.556,
   "servo_slew_deg_s": 60,
-  "pan":   {"channel": 1, "zero_us": 300,  "sign": 1, "min_deg": 0,   "max_deg": 30},
-  "tilt":  {"channel": 2, "zero_us": 2294, "sign": 1, "min_deg": -30, "max_deg": 10},
-  "steer": {"channel": 0, "zero_us": 1450, "sign": 1, "min_deg": -20, "max_deg": 20},
-  "motor": {"in1": 15, "in2": 14, "sign": 1, "max_duty": 0.4, "full_speed_mps": 0.5, "cmd_timeout_s": 0.5},
-  "battery": {"ads7830_address": "0x48", "channel": 0, "divider": 0.25, "vref": 5.0}
+  "pan": {
+    "channel": 1,
+    "zero_us": 1450,
+    "sign": 1,
+    "min_deg": -30,
+    "max_deg": 30
+  },
+  "tilt": {
+    "channel": 2,
+    "zero_us": 2294,
+    "sign": 1,
+    "min_deg": -30,
+    "max_deg": 10
+  },
+  "steer": {
+    "channel": 0,
+    "zero_us": 1450,
+    "sign": 1,
+    "min_deg": -30,
+    "max_deg": 30
+  },
+  "motor": {
+    "in1": 15,
+    "in2": 14,
+    "sign": 1,
+    "max_duty": 0.4,
+    "full_speed_mps": 0.5,
+    "cmd_timeout_s": 0.5
+  },
+  "battery": {
+    "ads7830_address": "0x48",
+    "channel": 0,
+    "divider": 0.25,
+    "vref": 5.0
+  }
 }
