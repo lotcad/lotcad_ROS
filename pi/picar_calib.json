@@ -24,9 +24,11 @@
     "channel": 0,
     "zero_us": 1450,
     "sign": 1,
-    "min_deg": -30,
-    "max_deg": 30,
-    "release_after_s": 1.5
+    "min_deg": -27,
+    "max_deg": 27,
+    "release_after_s": 1.5,
+    "us_per_deg": 17.6,
+    "note": "바퀴 각 기준. 서보 ±45°(±475µs)에서 바퀴가 기구 끝 약 ±27° — 2026-12-20 배터리 전원 사진"
   },
   "motor": {
     "in1": 15,

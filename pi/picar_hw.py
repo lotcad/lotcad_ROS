@@ -27,7 +27,7 @@ class Picar:
 
     def us_of(self, axis, deg):
         a = self.c[axis]
-        return a["zero_us"] + a.get("sign", 1) * deg * self.c["us_per_deg"]
+        return a["zero_us"] + a.get("sign", 1) * deg * a.get("us_per_deg", self.c["us_per_deg"])  # 축마다 다르면 덮어씀(조향: 바퀴 각 기준)
 
     def servo(self, axis, deg):
         """범위로 자른 각도를 바로 쓴다(천천히 가는 건 부르는 쪽이 한다). 실제로 쓴 각도를 돌려준다."""
