@@ -25,7 +25,7 @@
   <xacro:property name="wheel_width"    value="0.026"/>
   <xacro:property name="wheelbase"      value="0.145"/>  <!-- 뒷축 ↔ 앞 조향축 -->
   <xacro:property name="track"          value="0.114"/>  <!-- 왼쪽 ↔ 오른쪽 바퀴 가운데 (폭 14 cm − 바퀴 폭) -->
-  <xacro:property name="steer_limit"    value="0.47"/>  <!-- 실물 바퀴 기구 끝 약 27° -->
+  <xacro:property name="steer_limit"    value="0.23"/>  <!-- 실물 바퀴 끝 약 13° (위에서 찍은 사진) -->
   <xacro:property name="steer_speed"    value="6.0"/>    <!-- 조향 서보 rad/s -->
   <xacro:property name="chassis_wid"    value="0.080"/>  <!-- 아래판 폭 (바퀴 안쪽) -->
   <xacro:property name="rear_end"       value="-0.042"/> <!-- 뒤 끝 (뒷축 기준) -->

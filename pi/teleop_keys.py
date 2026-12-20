@@ -2,7 +2,7 @@
 """키보드로 PiCar-B 조향·머리 — /joint_commands 만 보낸다(모터는 절대 안 돌린다).
 PC 든 Pi 든 같은 ROS 네트워크면 어디서나:  python3 pi/teleop_keys.py
 
-  a / d   조향 왼쪽 / 오른쪽 9°      s  조향 가운데
+  a / d   조향 왼쪽 / 오른쪽 4.5°     s  조향 가운데
   j / l   머리 왼쪽 / 오른쪽 15°     i / k  머리 위 / 아래 10°
   o       머리 정면(좌우·위아래 0)    q  끝
 각도는 영점 기준, 범위는 드라이버가 picar_calib.json 으로 한 번 더 자른다."""
@@ -14,8 +14,8 @@ import tty
 import rclpy
 from sensor_msgs.msg import JointState
 
-STEP = {"steer": 9.0, "pan": 15.0, "tilt": 10.0}   # 조향 3번이면 끝(±27°)
-LIM = {"steer": 27.0, "pan": 30.0, "tilt_up": 10.0, "tilt_down": -30.0}
+STEP = {"steer": 4.5, "pan": 15.0, "tilt": 10.0}   # 조향 3번이면 끝(±13°)
+LIM = {"steer": 13.0, "pan": 30.0, "tilt_up": 10.0, "tilt_down": -30.0}
 
 
 def main():
