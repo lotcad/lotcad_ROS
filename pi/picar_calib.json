@@ -35,7 +35,7 @@
     "in2": 14,
     "sign": -1,
     "max_duty": 0.4,
-    "full_speed_mps": 0.5,
+    "full_speed_mps": 0.2,
     "cmd_timeout_s": 0.5,
     "note": "M1(15/14). sign -1: 앞 명령에 15번 핀이면 뒤로 감 — 2026-12-20 사용자 확인"
   },

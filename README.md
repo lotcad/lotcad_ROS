@@ -160,6 +160,8 @@ Pi 의 ROS 2 는 Docker 컨테이너 `ros`(`ros:jazzy-ros-base`, `--net=host --p
 | `pi/head.py` | 손으로 서보 하나씩 — `pan 10`, `steer -5`, `zero`, `off`, `servo90 1`(혼 다시 끼우기용) |
 | `pi/picar_calib.json` | 서보 영점(µs)·범위, 모터 채널·최대 듀티, 배터리 분압 — **Pi 쪽 파일이 원본** |
 | `pi/picar_hw.py` · `pi/pca9685.py` | 영점 기준 각도 ↔ 펄스, PCA9685(0x5f)·ADS7830(0x48) 을 `/dev/i2c-1` 로 바로 (추가 패키지 없음) |
+| `pi/teleop_keys.py` | 키보드 — a/d 조향, j/l/i/k 머리, w/x 0.5초 주행(모터는 drive:=true 일 때만), 스페이스 멈춤 |
+| `examples/bounce.py` | 초음파로 장애물 앞(`near`)까지 갔다가 살짝 뒤로 — 반복. LotCAD sim 과 실물에 같이 |
 | `pi/deploy.sh` · `pi/start.sh` | PC → Pi 로 보내기(`--autostart` = 부팅 때 시작) · Pi 에서 컨테이너 안에 드라이버 띄우기 |
 
 ```bash
@@ -171,7 +173,9 @@ python3 pi/picar_driver.py --ros-args -p dry_run:=true         # PC 에서 칩 �
 
 안전: 켜는 순간 서보를 움직이지 않는다(첫 명령이 와야 `servo_slew_deg_s` 로 천천히). 각도는 영점 파일 범위로 자른다(머리 케이블 보호).
 `/cmd_vel` 이 0.5 초 끊기면 모터를 끈다. 서보는 실제 각을 알려 주지 않으므로 `/joint_states` 의 머리·조향은 **명령한 값**, 바퀴는 속도 적분(추정)이다.
-모터 채널(기본 M1 = 15/14)·`full_speed_mps` 는 배터리를 넣고 실물로 확인해야 한다.
+영점 파일 값(2026-12-20 실물 확인): 조향 + = 왼쪽·바퀴 ±13°, 모터 M1 sign −1 = 앞. `full_speed_mps`(0.2)는 아직 재지 않은 값이라 LotCAD 와 실물 속도가 다를 수 있다.
+
+LotCAD 장애물 앞에서 실물과 같이 왕복: `./run.sh urdf/picar_b.urdf.xacro --ros-args -p stop_front:=0.035` + Pi `start.sh -p drive:=true` + `python3 examples/bounce.py --ros-args -p near:=0.04`.
 
 ## link 메시지 (다른 언어로 다리를 만들 때)
 
