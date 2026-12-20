@@ -91,6 +91,7 @@ class PicarDriver(Node):
         else:
             return                                   # 서 있고 회전도 없으면 바퀴는 그대로
         self.target["steer"] = self.car.clamp("steer", math.degrees(steer))
+        self.settled["steer"] = time.monotonic()     # 달리는 동안은 조향 힘을 빼지 않는다
 
     def on_range(self, m):
         self.range = m.range if m.min_range <= m.range <= m.max_range else None
