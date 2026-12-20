@@ -54,6 +54,7 @@ class PicarDriver(Node):
 
         self.cur = load_state(self.state_file)    # 마지막으로 쓴 각(도) — 여기서부터 천천히
         self.target = {}                          # 축 → 목표(도). 없으면 손대지 않음
+        self.steer_cmd = 0.0                      # 마지막 조향 명령(도, 보정 전)
         self.settled = {}                         # 축 → 마지막으로 움직였거나 명령받은 시각(힘 빼기용)
         self.powered = set()                      # 이 드라이버가 힘을 준 축
         self.v = 0.0
@@ -84,13 +85,18 @@ class PicarDriver(Node):
         v, w = float(msg.linear.x), float(msg.angular.z)
         self.v = v
         self.cmd_time = time.monotonic()
+        # drive_bias_deg: 달릴 때만 더하는 조향 보정(실물 미끄러짐·가속 차이 — 서 있을 땐 영점 그대로 곧다)
+        bias = self.car.c["steer"].get("drive_bias_deg", 0.0)
         if abs(v) > 1e-4:
-            steer = math.atan(w * WHEELBASE / v)
+            deg = math.degrees(math.atan(w * WHEELBASE / v))
+            self.steer_cmd = deg
+            deg += bias
         elif abs(w) > 1e-4:
-            steer = math.copysign(math.radians(self.car.c["steer"]["max_deg"]), w)
+            deg = math.copysign(self.car.c["steer"]["max_deg"], w)
+            self.steer_cmd = deg
         else:
-            return                                   # 서 있고 회전도 없으면 바퀴는 그대로
-        self.target["steer"] = self.car.clamp("steer", math.degrees(steer))
+            deg = self.steer_cmd                     # 멈춤 — 명령했던 조향(보정 뺀 값)으로
+        self.target["steer"] = self.car.clamp("steer", deg)
         self.settled["steer"] = time.monotonic()     # 달리는 동안은 조향 힘을 빼지 않는다
 
     def on_range(self, m):
@@ -113,7 +119,8 @@ class PicarDriver(Node):
             elif n == "head_tilt_joint":             # URDF Y 축 + = 숙임, 영점 각 + = 위
                 self.target["tilt"] = self.car.clamp("tilt", -math.degrees(q))
             elif n in STEER:                         # 조향만 직접(모터 없이) — 가운데 각으로 본다
-                self.target["steer"] = self.car.clamp("steer", math.degrees(q))
+                self.steer_cmd = math.degrees(q)
+                self.target["steer"] = self.car.clamp("steer", self.steer_cmd)
 
     # ── 하드웨어 ──
     def tick(self):
