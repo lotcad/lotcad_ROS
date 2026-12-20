@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """앞에 장애물이 보이면 왼쪽으로 옆 차선 바꾸듯 비켜 지나가고, 조금 더 간 뒤 멈춘다(한 번).
 /ultrasonic(Range)·/odom 을 보고 /cmd_vel 을 낸다 — LotCAD sim 다리와, 같은 /cmd_vel 을 받는 실물에 같이.
-   python3 examples/avoid.py [--ros-args -p see:=0.6 -p side:=0.11 -p after:=0.25 -p speed:=0.1]
+   python3 examples/avoid.py [--ros-args -p see:=0.6 -p side:=0.11 -p after:=0.25 -p speed:=0.1 -p turn_speed:=0.0(= speed)]
    side = 옆으로 비킬 거리(m). 조향 끝(13°)으로 S 자를 그리므로 앞으로는 약 2·R·sin θ 만큼 간다(R ≈ 0.63 m)."""
 import math
 import time
@@ -22,10 +22,11 @@ class Avoid(Node):
         self.see = float(p("see", 0.6))         # 이 거리(m) 안에 보이면 비키기 시작
         self.after = float(p("after", 0.25))    # 비킨 뒤 곧게 더 가는 거리
         self.speed = float(p("speed", 0.1))
+        self.turn_speed = float(p("turn_speed", 0.0)) or self.speed   # 비킬 때 속도(늦추면 조향 지연 영향이 줄어든다)
         R = WHEELBASE / math.tan(STEER_MAX)
         side = float(p("side", 0.11))
         self.theta = math.acos(max(-1.0, 1.0 - side / (2 * R)))   # S 자 한쪽 호의 각
-        self.w = self.speed / R
+        self.w = self.turn_speed / R
         self.state, self.range, self.odom = "forward", None, None
         self.mark = None
         self.end = time.monotonic() + float(p("run_s", 40.0))
@@ -59,16 +60,16 @@ class Avoid(Node):
                 self.state = "left"
             self.go(self.speed, 0.0)
         elif self.state == "left":
-            self.go(self.speed, self.w)
+            self.go(self.turn_speed, self.w)
             if yaw >= self.theta:
                 self.state = "right"
         elif self.state == "right":
-            self.go(self.speed, -self.w)
+            self.go(self.turn_speed, -self.w)
             if yaw <= 0.0:
                 self.state, self.mark = "straight", (x, y)
                 self.get_logger().info(f"비킴 끝 — 옆으로 {y:.2f} m")
         elif self.state == "straight":
-            self.go(self.speed, 0.0)
+            self.go(self.turn_speed, 0.0)
             if math.hypot(x - self.mark[0], y - self.mark[1]) >= self.after:
                 self.state = "done"
         if self.state == "done":
