@@ -214,7 +214,35 @@ def engine_urdf(text):
             j = ET.SubElement(root, "joint", name=name + "_joint", type="fixed")
             ET.SubElement(j, "parent", link=link.get("name"))
             ET.SubElement(j, "child", link=name)
+    _fill_massless(root)
     return ET.tostring(root, encoding="unicode")
+
+
+def _fill_massless(root):
+    """고정 관절로 한 덩어리인 링크 중 하나라도 무게가 적혀 있으면, 안 적힌 링크에 아주 작은 무게를 준다.
+    엔진은 무게가 없거나 0 인 링크를 부피×밀도로 셈해 덩어리 무게에 또 더한다. 덩어리에 무게가 하나도 없으면 그 어림에 맡긴다."""
+    links = {l.get("name"): l for l in root.findall("link")}
+    group = {n: {n} for n in links}
+    for j in root.findall("joint"):
+        a, b = j.find("parent").get("link"), j.find("child").get("link")
+        if j.get("type") == "fixed" and a in group and b in group and group[a] is not group[b]:
+            group[a] |= group[b]
+            for n in group[b]:
+                group[n] = group[a]
+
+    def mass(name):
+        m = links[name].find("inertial/mass")
+        return float(m.get("value", 0)) if m is not None else 0.0
+
+    weighed = {n for n in links if mass(n) > 0}
+    for n, link in links.items():
+        if n in weighed or not group[n] & weighed:
+            continue
+        for e in link.findall("inertial"):
+            link.remove(e)
+        inertial = ET.SubElement(link, "inertial")
+        ET.SubElement(inertial, "mass", value="1e-6")
+        ET.SubElement(inertial, "inertia", ixx="0", ixy="0", ixz="0", iyy="0", iyz="0", izz="0")
 
 
 class Drive:
