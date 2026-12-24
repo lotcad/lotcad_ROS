@@ -1,4 +1,4 @@
-"""ROS 2 노드 — sim(LotCAD 가 시뮬레이터)·view(LotCAD 가 보기 도구) 모드. 쓰는 법은 lotcad_ros2_bridge.py 머리 주석."""
+"""ROS 2 노드 — sim(LotCAD 가 시뮬레이터)·view(LotCAD 가 보기 도구) 모드, 놓인 로봇에 붙기는 attach.py. 쓰는 법은 lotcad_ros2_bridge.py 머리 주석."""
 import math
 import time
 import xml.etree.ElementTree as ET
@@ -17,14 +17,17 @@ except ImportError:  # pragma: no cover
     Buffer = None
     TransformBroadcaster = None
 
+from .attach import AttachMixin
 from .engine_link import EngineLink
 from .geom import q_mul, q_rot, q_yaw
 from .urdf_model import Drive, UrdfModel, engine_urdf
 
 
-class LotcadBridge(Node):
-    def __init__(self, urdf_text=None):
+class LotcadBridge(AttachMixin, Node):
+    def __init__(self, urdf_text=None, attach=None):
         super().__init__("lotcad_bridge")
+        self.attach = attach       # 이미 놓인 로봇의 이름(attach) — 싣지 않고 그 로봇에 붙는다. None = 로봇을 싣는다
+        self.prefix = self.get_namespace().strip("/") + "/" if attach is not None and self.get_namespace() != "/" else ""   # TF 이름 앞
         p = lambda n, v: self.declare_parameter(n, v).value   # noqa: E731
         self.mode = p("mode", "sim")
         self.host = p("host", "127.0.0.1")
@@ -53,19 +56,22 @@ class LotcadBridge(Node):
             self.setup_view(p)
         if urdf_text:
             self.set_urdf(urdf_text)
+        if attach is not None:
+            self.setup_attach()
         self.create_timer(1.0 / max(1.0, self.rate_hz), self.on_tick)
         self.create_timer(1.0, self.on_connect_tick)
-        self.get_logger().info(f"LotCAD 다리({self.mode}): {self.host}:{self.port}, scale {self.scale}, {self.rate_hz} Hz")
+        self.get_logger().info(f"LotCAD 다리({'attach' if attach is not None else self.mode}): {self.host}:{self.port}, scale {self.scale}, {self.rate_hz} Hz")
 
     # ── 준비 ──
     def setup_sim(self, p):
-        self.odom_frame = p("odom_frame", "odom")
+        self.odom_frame = p("odom_frame", self.prefix + "odom")
         self.cmd_timeout = float(p("cmd_timeout", 0.5))
         self.x, self.y, self.yaw = float(p("start_x", 0.0)), float(p("start_y", 0.0)), float(p("start_yaw", 0.0))
         self.stop_front = float(p("stop_front", 0.12))   # 센서에서 앞으로 이만큼 안에 무언가 있으면 앞으로 안 감
         self.stop_back = float(p("stop_back", 0.20))
-        cmd_topic = p("cmd_vel_topic", "/cmd_vel")
-        jc_topic = p("joint_commands_topic", "/joint_commands")
+        self.z, self.tilt = 0.0, (0.0, 0.0, 0.0, 1.0)      # 높이 · 기움(yaw 를 뺀 회전) — attach 에서만 0 이 아니다
+        cmd_topic = p("cmd_vel_topic", self.topic("/cmd_vel"))
+        jc_topic = p("joint_commands_topic", self.topic("/joint_commands"))
 
         self.cmd = (0.0, 0.0)      # (v m/s, w rad/s)
         self.cmd_time = 0.0
@@ -81,8 +87,12 @@ class LotcadBridge(Node):
         self.sensor_pubs = {}
         self.create_subscription(Twist, cmd_topic, self.on_cmd_vel, 10)
         self.create_subscription(JointState, jc_topic, self.on_joint_commands, 10)
-        self.pub_odom = self.create_publisher(Odometry, "/odom", 10)
-        self.pub_js = self.create_publisher(JointState, "/joint_states", 10)
+        self.pub_odom = self.create_publisher(Odometry, self.topic("/odom"), 10)
+        self.pub_js = self.create_publisher(JointState, self.topic("/joint_states"), 10)
+
+    def topic(self, name):
+        """attach 는 로봇마다 이름 공간(/talos/cmd_vel …)이라 앞의 '/' 를 뗀다."""
+        return name.lstrip("/") if self.attach is not None else name
 
     def setup_view(self, p):
         self.fixed_frame = p("fixed_frame", "")
@@ -120,10 +130,11 @@ class LotcadBridge(Node):
         self.sensor_timers, self.blocked = [], {}
         for s in m.sensors:
             if s.topic not in self.sensor_pubs:
-                self.sensor_pubs[s.topic] = self.create_publisher(Range if s.kind == "range" else LaserScan, s.topic, 10)
+                self.sensor_pubs[s.topic] = self.create_publisher(Range if s.kind == "range" else LaserScan, self.topic(s.topic), 10)
             self.sensor_timers.append(self.create_timer(1.0 / max(0.5, s.rate), lambda s=s: self.on_sensor(s)))
         log = self.get_logger()
-        log.info(f"로봇 '{m.name}': {self.drive.describe()}")
+        if self.attach is None or self.drive.wheels:
+            log.info(f"로봇 '{m.name}': {self.drive.describe()}")
         for s in m.sensors:
             kind = "Range" if s.kind == "range" else "LaserScan"
             log.info(f"  센서 {s.name}: {s.link} → {s.topic} ({kind}, 광선 {s.samples}, {s.rate:g} Hz, ~{s.range_max:g} m)")
@@ -146,6 +157,8 @@ class LotcadBridge(Node):
         self.cmd_time = time.monotonic()
 
     def on_joint_commands(self, msg):
+        if self.attach is not None and self.attach_joint_commands(msg):
+            return
         if self.model is None:
             return
         busy = set(self.drive.wheels) | set(self.drive.steer) if self.drive else set()
@@ -158,7 +171,7 @@ class LotcadBridge(Node):
 
     # ── 엔진으로 ──
     def on_connect_tick(self):
-        if not self.link.connected():
+        if not self.link.connected() and not (self.attach is not None and self.link.generation):
             self.link.connect()
 
     def ensure_loaded(self):
@@ -189,7 +202,9 @@ class LotcadBridge(Node):
         return True
 
     def on_tick(self):
-        if self.mode == "sim":
+        if self.attach is not None:
+            self.attach_tick()
+        elif self.mode == "sim":
             self.sim_tick()
         else:
             self.view_tick()
@@ -214,8 +229,12 @@ class LotcadBridge(Node):
                 self.last_pose = pose
 
     # ── 시뮬레이터 모드 ──
+    def pose(self):
+        return (self.x, self.y, self.z), q_mul(q_yaw(self.yaw), self.tilt)
+
     def send_pose(self):
-        self.link.send({"type": "robot_pose", "robot": self.robot, "position": [self.x, self.y, 0.0], "orientation": list(q_yaw(self.yaw))})
+        p, q = self.pose()
+        self.link.send({"type": "robot_pose", "robot": self.robot, "position": list(p), "orientation": list(q)})
 
     def step(self, dt):
         """한 걸음 — 명령 → 조향·차체 속도 → 자리 적분 → 바퀴 회전. 차체가 움직였으면 True."""
@@ -270,31 +289,36 @@ class LotcadBridge(Node):
             return
         moved = self.step(dt)
         if self.ensure_loaded() and self.robot:
-            if moved:
-                self.send_pose()
-            changed = [n for n, v in self.q.items() if self.sent_q.get(n) != v]
-            if changed and self.link.send({"type": "joints", "robot": self.robot, "name": changed,
-                                           "position": [self.q[n] for n in changed]}):
-                self.sent_q.update({n: self.q[n] for n in changed})
+            self.push(moved)
         self.publish_state()
+
+    def push(self, moved):
+        if moved:
+            self.send_pose()
+        changed = [n for n, v in self.q.items() if self.sent_q.get(n) != v]
+        if changed and self.link.send({"type": "joints", "robot": self.robot, "name": changed,
+                                       "position": [self.q[n] for n in changed]}):
+            self.sent_q.update({n: self.q[n] for n in changed})
+        return bool(changed)
 
     def publish_state(self):
         stamp = self.get_clock().now().to_msg()
-        q = q_yaw(self.yaw)
+        (x, y, z), q = self.pose()
         vx, vy, w = self.twist
+        base = self.prefix + self.base_frame
         if self.tf_out is not None:
             t = TransformStamped()
             t.header.stamp = stamp
             t.header.frame_id = self.odom_frame
-            t.child_frame_id = self.base_frame
-            t.transform.translation.x, t.transform.translation.y = self.x, self.y
+            t.child_frame_id = base
+            t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = x, y, z
             t.transform.rotation.x, t.transform.rotation.y, t.transform.rotation.z, t.transform.rotation.w = q
             self.tf_out.sendTransform(t)
         o = Odometry()
         o.header.stamp = stamp
         o.header.frame_id = self.odom_frame
-        o.child_frame_id = self.base_frame
-        o.pose.pose.position.x, o.pose.pose.position.y = self.x, self.y
+        o.child_frame_id = base
+        o.pose.pose.position.x, o.pose.pose.position.y, o.pose.pose.position.z = x, y, z
         o.pose.pose.orientation.x, o.pose.pose.orientation.y, o.pose.pose.orientation.z, o.pose.pose.orientation.w = q
         o.twist.twist.linear.x, o.twist.twist.linear.y, o.twist.twist.angular.z = vx, vy, w
         self.pub_odom.publish(o)
@@ -311,9 +335,9 @@ class LotcadBridge(Node):
         if local is None:
             return
         (lx, ly, lz), lq = local
-        yq = q_yaw(self.yaw)
+        p, yq = self.pose()
         d = q_rot(yq, (lx, ly, lz))
-        r = self.link.call({"type": "scan", "origin": [self.x + d[0], self.y + d[1], d[2]], "orientation": list(q_mul(yq, lq)),
+        r = self.link.call({"type": "scan", "origin": [p[0] + d[0], p[1] + d[1], p[2] + d[2]], "orientation": list(q_mul(yq, lq)),
                             "angle_min": s.a0, "angle_max": s.a1, "count": s.samples, "range_max": s.range_max,
                             "exclude_robot": self.robot}, timeout=1.0)
         if r is None or r.get("isError"):
@@ -337,7 +361,7 @@ class LotcadBridge(Node):
         stamp = self.get_clock().now().to_msg()
         if s.kind == "range":
             msg = Range()
-            msg.header.stamp, msg.header.frame_id = stamp, s.frame
+            msg.header.stamp, msg.header.frame_id = stamp, self.prefix + s.frame
             msg.radiation_type = s.radiation
             msg.field_of_view = float(s.angle_max - s.angle_min)
             msg.min_range, msg.max_range = s.range_min, s.range_max
@@ -345,7 +369,7 @@ class LotcadBridge(Node):
             msg.range = min(hits) if hits else float("inf")
         else:
             msg = LaserScan()
-            msg.header.stamp, msg.header.frame_id = stamp, s.frame
+            msg.header.stamp, msg.header.frame_id = stamp, self.prefix + s.frame
             msg.angle_min, msg.angle_max, msg.angle_increment = s.a0, s.a1, s.inc
             msg.time_increment = 0.0
             msg.scan_time = 1.0 / max(0.5, s.rate)

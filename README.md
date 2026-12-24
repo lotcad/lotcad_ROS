@@ -23,7 +23,9 @@ ROS 2 로봇을 LotCAD 화면에 띄워 **시뮬레이터**(Gazebo 자리)나 **
 | `lotcad_bridge/urdf_model.py` | URDF 읽기 — 관절·센서·주행 장치(바퀴·구동·조향) 가려내기, 엔진용 URDF 다듬기 (ROS 모름) |
 | `lotcad_bridge/engine_link.py` | LotCAD 연결 — TCP·JSON 줄, 답 기다리기, 다시 붙기 (ROS 모름) |
 | `lotcad_bridge/geom.py` | 쿼터니언 계산 |
+| `lotcad_bridge/attach.py` | 이미 놓인 로봇 하나에 붙기(`--attach`) — 토픽·TF 를 로봇마다 나눔 |
 | `run.sh` | robot_state_publisher + 다리 한 번에 |
+| `connect.sh` | LotCAD 로봇 창의 [ROS 2 연결] 이 부르는 파일 — 직접 칠 일은 없다 |
 | `urdf/` · `gazebo/` | 예제 로봇 · Gazebo 비교용 |
 | `pi/` | 실제 PiCar-B(라즈베리 파이 5) 쪽 — ROS 2 드라이버, 손 조작, 영점 파일 |
 
@@ -70,6 +72,30 @@ sudo apt install ros-jazzy-ros-base ros-jazzy-robot-state-publisher ros-jazzy-tf
 (ROS 2 저장소 추가는 <https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html>.)
 
 LotCAD 는 link 메시지 `robot_load`·`joints`·`robot_pose`·`scan` 을 아는 판이어야 한다.
+
+## LotCAD 안에서 연결 — [ROS 2 연결] 단추
+
+로봇 창(명령 `robotlib`)에 놓인 로봇을 고르고 **[ROS 2 연결]** 을 누르면 그 로봇만 ROS 2 에 이어진다. 터미널도 `link on` 도 필요 없다.
+단추는 **우분투 + ROS 2** 에서만 보인다(윈도우·맥에는 없다). 이 단추가 있는 LotCAD 판이어야 한다 — 없는 판은 아래 `run.sh` 로.
+
+로봇마다 토픽이 따로다. `talos` 를 이으면:
+
+| 토픽 | 방향 |
+|------|------|
+| `/talos/cmd_vel` · `/talos/joint_commands` | 받음 |
+| `/talos/odom` · `/talos/joint_states` · URDF 센서 토픽 | 냄 |
+| TF `world` → `talos/odom` → `talos/base_link` … | 냄 |
+
+```bash
+ros2 topic pub -r 10 /talos/cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.3}}'
+```
+
+- 이름은 로봇 이름에서 온다. 한글 이름이면 URDF 파일 이름을 쓰고, 겹치면 `_2` 가 붙는다. 창에 토픽 이름이 나온다.
+- 걷는 로봇은 **[모두 세우기]** 뒤에만 `/cmd_vel` 을 따른다. 0.5 m 앞뒤로·45° 돌기를 이어 하는 것이라 **속도 값은 듣지 않는다**(방향만).
+- 바퀴 로봇은 세우기 전에도 달린다.
+- 로봇을 지우거나 LotCAD 를 닫으면 연결 프로그램도 끝난다. 갑자기 꺼지면 창에 까닭이 나온다.
+- 이 폴더는 `~/lotcad_ROS` 나 LotCAD 실행 파일 옆·위(`../../lotcad_ROS` 까지)에서 찾는다. 다른 곳이면 명령행에
+  `robotlib` → **Enter** → `ros /폴더/lotcad_ROS` → **Enter**(기억한다). 환경 변수 `LOTCAD_ROS_DIR` 이 있으면 그것이 먼저다.
 
 ## 실행
 

@@ -23,6 +23,9 @@ mode:=sim (기본) — LotCAD 가 시뮬레이터(Gazebo 자리)
 mode:=view — LotCAD 가 보기 도구(RViz 자리): 실제 로봇·다른 시뮬레이터가 내는 상태를 따라 그린다
   /robot_description → robot_load · /joint_states → joints · TF fixed_frame → base_frame → robot_pose
 
+--attach 이름 — LotCAD 로봇 창의 [ROS 2 연결](connect.sh 가 부른다, lotcad_bridge/attach.py)
+  이미 놓인 로봇에 붙는다. 토픽·TF 는 로봇마다 이름 공간(/talos/cmd_vel …). 엔진이 닫히거나 로봇이 지워지면 끝난다.
+
 쓰는 법(우분투 24.04 + ROS 2 Jazzy) — 한 번에: ./run.sh (README.md)
   1) LotCAD 를 띄우고 명령행에 link → Enter → on → Enter (Space 는 Enter 라 한 줄로 못 친다), 또는 LOTCAD_LINK=1 로 실행.
   2) source /opt/ros/jazzy/setup.bash
@@ -53,14 +56,18 @@ from lotcad_bridge.urdf_model import expand_xacro  # noqa: E402
 def main():
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument("--urdf", help="robot_description 대신 이 URDF(.urdf 또는 .xacro) 를 싣는다")
+    ap.add_argument("--attach", metavar="이름", help="LotCAD 에 이미 놓인 이 로봇에 붙는다(connect.sh 가 쓴다)")
     known, rest = ap.parse_known_args()
     text = expand_xacro(known.urdf) if known.urdf else None
     rclpy.init(args=[sys.argv[0]] + rest)
-    node = LotcadBridge(urdf_text=text)
+    node = LotcadBridge(urdf_text=text, attach=known.attach)
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
         pass
+    except rclpy._rclpy_pybind11.RCLError:
+        if rclpy.ok():          # 끝내라는 신호와 겹친 마지막 발행 — 그 밖에는 진짜 오류
+            raise
     finally:
         node.destroy_node()
         if rclpy.ok():
